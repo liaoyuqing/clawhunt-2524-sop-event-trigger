@@ -12,4 +12,4 @@ tests/test_idempotent.py::test_concurrent_redelivery_still_single_instance PASSE
 tests/test_idempotent.py::test_same_content_different_event_id_starts_two_instances PASSED [ 80%]
 tests/test_idempotent.py::test_duplicate_does_not_write_second_log_row PASSED [100%]
 
-============================= 5 passed in 10.23s ==============================
+============================== 5 passed in 9.76s ==============================

@@ -1,6 +1,6 @@
 AC2 同一事件 id 投递两次只创建一个实例
 test 文件：tests/test_idempotent.py
-用例数（pytest 汇总行）：5 passed in 10.23s
+用例数（pytest 汇总行）：5 passed in 9.76s
 
 [端到端：同一 event_id 写入两行 sop_domain_event，再跑一次消费者]
   投递行数（sop_domain_event 里同一 event_id 两行）=2
@@ -24,5 +24,5 @@ tests/test_idempotent.py::test_concurrent_redelivery_still_single_instance PASSE
 tests/test_idempotent.py::test_same_content_different_event_id_starts_two_instances PASSED [ 80%]
 tests/test_idempotent.py::test_duplicate_does_not_write_second_log_row PASSED [100%]
 
-============================= 5 passed in 10.23s ==============================
+============================== 5 passed in 9.76s ==============================
 

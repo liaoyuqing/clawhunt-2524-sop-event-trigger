@@ -113,6 +113,12 @@ events:
     description: 会员等级生效
 ```
 
+配置来源有两层，**环境变量优先**：设了 `SOP_EVENT_CATALOG_JSON`（整份目录的 JSON）
+就用它、文件根本不读；没设才读 `SOP_EVENT_CATALOG_PATH` 指向的文件（默认 `config/events.yaml`）。
+触发配置同理（`SOP_TRIGGER_CONFIG_JSON` / `SOP_TRIGGER_CONFIG_PATH`）。部署时由配置中心
+把整份配置经环境变量下发，容器里不用挂任何配置文件；本地开发直接改 YAML 即可。两条
+路径解析出的结构与后续校验完全一致，环境变量里不是合法 JSON 会直接报错而不是回退到文件。
+
 当前目录 8 条：`membership.activated`、`event.created`、`event.cancelled`、
 `connect_request.created`、`opportunity.created`、`visit.scheduled`、
 `faq.handoff_requested`、`staff.offboarding_started`。
@@ -174,6 +180,9 @@ triggers:
       - {field: membership.level, op: in, value: [gold, platinum]}
       - {field: membership.first_time, op: eq, value: true}
 ```
+
+触发配置的读取顺序同上：`SOP_TRIGGER_CONFIG_JSON`（环境变量，JSON）优先，其次
+`SOP_TRIGGER_CONFIG_PATH`（默认 `config/triggers.yaml`）。
 
 加载时做三步硬校验（任何一步失败都在启动时报错，不让坏配置进队列）：
 事件名必须在目录里、`id` 不得重复、`conditions` 里的运算符必须在白名单内。
@@ -262,7 +271,8 @@ do nothing returning id`：**返回 0 行即判定重复**，既不重复写日�
 | `tests/test_deadletter.py` | AC3：3 次失败进死信、死信不再领取、第三次成功不进死信 | 3 |
 | `tests/test_operator_reject.py` | AC4：六运算符语义、8 个非法运算符、坏配置不影响队列、源码无解释器调用 | 25 |
 | `tests/test_consumer_concurrency.py` | AC5：3 消费者各处理一次、查询接口过滤与分页 | 3 |
-| 合计 | | **42**（参数化展开后） |
+| `tests/test_config_source.py` | 配置来源：文件为默认、环境变量优先、坏 JSON 明确报错 | 3 |
+| 合计 | | **45**（参数化展开后） |
 
 原始输出与每条 AC 的取证见 `docs/checks/`；按 AC 汇总的可读报告由 `scripts/build_reports.py`
 从这些日志现算生成（`reports/ac1-conditions.txt` … `reports/ac5-consumer.txt`），

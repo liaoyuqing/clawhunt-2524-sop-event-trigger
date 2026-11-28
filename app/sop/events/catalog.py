@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -50,9 +51,16 @@ __all__ = [
     "TriggerDefinition",
     "TriggerConfig",
     "ConfigError",
+    "ENV_CATALOG_JSON",
+    "ENV_TRIGGERS_JSON",
     "load_catalog",
     "load_triggers",
 ]
+
+# 部署环境可用这两个环境变量整份下发配置（JSON），优先级高于文件；
+# 文件路径本身也来自环境变量（SOP_EVENT_CATALOG_PATH / SOP_TRIGGER_CONFIG_PATH）。
+ENV_CATALOG_JSON = "SOP_EVENT_CATALOG_JSON"
+ENV_TRIGGERS_JSON = "SOP_TRIGGER_CONFIG_JSON"
 
 
 class ConfigError(Exception):
@@ -138,15 +146,37 @@ def _read_yaml(path: str | Path) -> dict[str, Any]:
     return data
 
 
-def load_catalog(path: str | Path) -> EventCatalog:
-    data = _read_yaml(path)
+def _read_source(path: str | Path, env_key: str) -> tuple[dict[str, Any], str]:
+    """优先从环境变量取配置内容，其次才读 path 指向的文件。
+
+    这个顺序是刻意的：部署环境把整份配置经环境变量下发（例如由配置中心注入），
+    容器里就不需要挂任何配置文件；本地开发与仓库自查仍然可以直接读 YAML。
+    两条路径解析出的结构完全一样，后面的校验与加载逻辑共用。
+
+    返回 (配置映射, 来源描述)，来源描述只用于报错信息。
+    """
+
+    inline = os.environ.get(env_key)
+    if inline is not None and inline.strip():
+        try:
+            data = json.loads(inline)
+        except json.JSONDecodeError as exc:
+            raise ConfigError(f"环境变量 {env_key} 不是合法 JSON：{exc}") from exc
+        if not isinstance(data, dict):
+            raise ConfigError(f"环境变量 {env_key} 的顶层必须是映射")
+        return data, f"{env_key}（环境变量）"
+    return _read_yaml(path), str(path)
+
+
+def load_catalog(path: str | Path, env_key: str = ENV_CATALOG_JSON) -> EventCatalog:
+    data, source = _read_source(path, env_key)
     raw_events = data.get("events")
     if not isinstance(raw_events, list) or not raw_events:
-        raise ConfigError(f"事件目录 events 必须是非空数组：{path}")
+        raise ConfigError(f"事件目录 events 必须是非空数组：{source}")
     catalog = EventCatalog(version=int(data.get("version", 1)))
     for index, raw in enumerate(raw_events):
         if not isinstance(raw, dict) or not raw.get("name"):
-            raise ConfigError(f"事件目录第 {index} 项缺少 name：{path}")
+            raise ConfigError(f"事件目录第 {index} 项缺少 name：{source}")
         name = str(raw["name"]).strip()
         if name in catalog.events:
             raise ConfigError(f"事件目录存在重复事件名 {name}")
@@ -162,15 +192,19 @@ def load_catalog(path: str | Path) -> EventCatalog:
     return catalog
 
 
-def load_triggers(path: str | Path, catalog: EventCatalog | None = None) -> TriggerConfig:
-    data = _read_yaml(path)
+def load_triggers(
+    path: str | Path,
+    catalog: EventCatalog | None = None,
+    env_key: str = ENV_TRIGGERS_JSON,
+) -> TriggerConfig:
+    data, source = _read_source(path, env_key)
     raw_triggers = data.get("triggers")
     if not isinstance(raw_triggers, list):
-        raise ConfigError(f"触发配置 triggers 必须是数组：{path}")
+        raise ConfigError(f"触发配置 triggers 必须是数组：{source}")
     parsed: list[TriggerDefinition] = []
     seen: set[str] = set()
     for index, raw in enumerate(raw_triggers):
-        where = f"{path} 第 {index} 条"
+        where = f"{source} 第 {index} 条"
         if not isinstance(raw, dict):
             raise ConfigError(f"{where} 必须是对象")
         trigger_id = raw.get("id")

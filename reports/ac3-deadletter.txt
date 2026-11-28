@@ -1,6 +1,6 @@
 AC3 格式错误的事件重试 3 次后进入死信
 test 文件：tests/test_deadletter.py
-用例数（pytest 汇总行）：3 passed in 7.76s
+用例数（pytest 汇总行）：3 passed in 7.65s
 
 [端到端：投一条缺 membership.level 的事件 + 一条合法事件]
   缺字段事件的 failed 日志条数=3，attempts 依次为 [1, 2, 3]
@@ -22,5 +22,5 @@ tests/test_deadletter.py::test_malformed_event_retries_three_times_then_deadlett
 tests/test_deadletter.py::test_deadlettered_event_is_not_claimed_again PASSED [ 66%]
 tests/test_deadletter.py::test_third_attempt_success_does_not_deadletter PASSED [100%]
 
-============================== 3 passed in 7.76s ==============================
+============================== 3 passed in 7.65s ==============================
 

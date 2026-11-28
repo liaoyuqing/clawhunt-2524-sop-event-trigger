@@ -182,6 +182,22 @@ def main() -> int:
         "ac5-consumer-api.log",
     )
 
+    # --- 配置来源（非验收条目，对应「配置只从环境变量读」的统一约定）---
+    log6 = read(CHECKS / "ac6-config-source.log")
+    dump(
+        "ac6-config.txt",
+        "配置来源：环境变量优先，其次读文件",
+        [
+            "test 文件：tests/test_config_source.py",
+            "用例数（pytest 汇总行）：" + summary_line(log6),
+            "",
+            "不设环境变量 → 读 config/events.yaml、config/triggers.yaml，8 条事件 / 8 条触发配置",
+            "设 SOP_EVENT_CATALOG_JSON / SOP_TRIGGER_CONFIG_JSON → 用环境变量内容，文件不读",
+            "环境变量里不是合法 JSON → 抛 ConfigError 并指明变量名，不回退到文件",
+        ],
+        "ac6-config-source.log",
+    )
+
     # --- 汇总 ---
     logf = read(CHECKS / "full-suite.log")
     print("全量用例数（pytest 汇总行）：" + summary_line(logf))
@@ -191,6 +207,7 @@ def main() -> int:
         "ac3-deadletter.log",
         "ac4-operators.log",
         "ac5-consumer-api.log",
+        "ac6-config-source.log",
     ):
         log = read(CHECKS / log_name)
         print("  " + log_name + "：" + str(count_passed(log)) + " passed，" + str(len(case_names(log))) + " 条用例名")

@@ -1,0 +1,23 @@
+配置来源：环境变量优先，其次读文件
+test 文件：tests/test_config_source.py
+用例数（pytest 汇总行）：3 passed in 3.25s
+
+不设环境变量 → 读 config/events.yaml、config/triggers.yaml，8 条事件 / 8 条触发配置
+设 SOP_EVENT_CATALOG_JSON / SOP_TRIGGER_CONFIG_JSON → 用环境变量内容，文件不读
+环境变量里不是合法 JSON → 抛 ConfigError 并指明变量名，不回退到文件
+
+===== 原始输出（ac6-config-source.log）=====
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
+rootdir: E:\AI接单\Clawhunt-2\delivery\work\2524\repo
+configfile: pyproject.toml
+plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collecting ... collected 3 items
+
+tests/test_config_source.py::test_file_source_is_default PASSED          [ 33%]
+tests/test_config_source.py::test_env_source_wins_over_file PASSED       [ 66%]
+tests/test_config_source.py::test_bad_env_payload_is_rejected PASSED     [100%]
+
+============================== 3 passed in 3.25s ==============================
+
