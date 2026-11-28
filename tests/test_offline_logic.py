@@ -112,17 +112,8 @@ def test_parse_and_validate_conditions():
         parse_conditions([{"field": "membership.level", "op": "regex", "value": ".+"}])
 
 
-def test_catalog_and_triggers_load_from_files_offline():
-    """仓库自带的配置能加载：8 条事件 / 8 条触发配置。"""
-
-    catalog = load_catalog(ROOT / "config" / "events.yaml")
-    triggers = load_triggers(ROOT / "config" / "triggers.yaml", catalog)
-    assert len(catalog.names()) == 8
-    assert len(triggers) == 8
-
-
-def test_catalog_and_triggers_load_from_env_offline(monkeypatch):
-    """整份配置经环境变量下发也能加载，文件路径不存在不影响。"""
+def test_catalog_and_triggers_load_from_env(monkeypatch):
+    """配置只从环境变量读：变量在就加载，文件根本不参与。"""
 
     monkeypatch.setenv(
         ENV_CATALOG_JSON,
@@ -148,13 +139,26 @@ def test_catalog_and_triggers_load_from_env_offline(monkeypatch):
             }
         ),
     )
-    catalog = load_catalog("does-not-exist.yaml")
-    triggers = load_triggers("does-not-exist.yaml", catalog)
+    catalog = load_catalog()
+    triggers = load_triggers(catalog)
     assert catalog.names() == ["membership.activated"]
     assert [t.id for t in triggers.triggers] == ["trg-offline"]
     monkeypatch.setenv(ENV_CATALOG_JSON, "{not json")
     with pytest.raises(ConfigError):
-        load_catalog(ROOT / "config" / "events.yaml")
+        load_catalog()
+
+
+def test_missing_env_has_no_file_fallback(monkeypatch):
+    """没设变量时直接报错，不会偷偷去读仓库里的文件把问题盖住。"""
+
+    monkeypatch.delenv(ENV_CATALOG_JSON, raising=False)
+    monkeypatch.delenv(ENV_TRIGGERS_JSON, raising=False)
+    with pytest.raises(ConfigError) as catalog_exc:
+        load_catalog()
+    assert ENV_CATALOG_JSON in str(catalog_exc.value)
+    with pytest.raises(ConfigError) as trigger_exc:
+        load_triggers()
+    assert ENV_TRIGGERS_JSON in str(trigger_exc.value)
 
 
 def test_inbox_sql_uses_unique_event_id_conflict_clause():

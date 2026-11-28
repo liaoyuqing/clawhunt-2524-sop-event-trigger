@@ -3,9 +3,9 @@
 为什么必须真库：本单的两条关键判定（幂等靠 on conflict、并发靠 SKIP LOCKED）是
 数据库语义，SQLite / 内存替身会把它们伪装成「通过」。
 
-隔离策略：整个测试会话共用一个临时 schema，每个用例开始前 TRUNCATE 全部业务表。
-不用「每个用例建/删 schema」是因为建删 schema 需要 ACCESS EXCLUSIVE 锁，被任何
-残留连接挡住就会整体挂住；TRUNCATE 只锁表、快得多。
+隔离策略：整个测试会话共用一个临时 schema，每个用例开始前 DELETE 全部业务表
+（DELETE 只需行级锁；TRUNCATE 与建删 schema 都要 ACCESS EXCLUSIVE 锁，被任何残留
+连接挡住就会整体挂住）。
 
 残留连接处理：本套件所有连接都带 application_name=sop2524-test，启动时按这个名字
 精确终止上一次被中断的运行留下的连接；同库里其他会话一律不碰。
@@ -15,6 +15,9 @@
     SOP_TEST_DATABASE_URL   postgresql+psycopg://<user>:<password>@<host>:<port>/<db>
                             测试只在这个库上建 schema sop_test_<随机>，结束后 DROP，
                             不碰库里的任何既有对象。
+
+事件目录与触发配置：夹具把 config/ 下的样例塞进 SOP_EVENT_CATALOG_JSON /
+SOP_TRIGGER_CONFIG_JSON 两个环境变量，走的正是运行期那条加载路径（只读环境变量）。
 """
 
 from __future__ import annotations
@@ -34,6 +37,8 @@ from sqlalchemy import text
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
 
 if sys.platform == "win32":  # psycopg 异步模式不支持 ProactorEventLoop
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -63,14 +68,24 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "db: 需要真实 PostgreSQL 的用例")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def sample_config_env():
+    """把 config/ 下的样例塞进两个环境变量：运行期只从环境变量读配置。"""
+
+    from config_samples import sample_env
+
+    os.environ.update(sample_env())
+    return True
+
+
 @pytest.fixture(scope="session")
 def catalog():
-    return load_catalog(ROOT / "config" / "events.yaml")
+    return load_catalog()
 
 
 @pytest.fixture(scope="session")
 def trigger_config(catalog):
-    return load_triggers(ROOT / "config" / "triggers.yaml", catalog)
+    return load_triggers(catalog)
 
 
 @pytest_asyncio.fixture(scope="session")

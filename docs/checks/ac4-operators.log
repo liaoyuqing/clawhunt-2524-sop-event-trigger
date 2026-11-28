@@ -32,4 +32,4 @@ tests/test_operator_reject.py::test_bad_operator_in_trigger_marks_failed_and_que
 tests/test_operator_reject.py::test_bad_operator_does_not_stop_following_events PASSED [ 96%]
 tests/test_operator_reject.py::test_no_eval_or_exec_in_source PASSED     [100%]
 
-============================= 25 passed in 7.69s ==============================
+============================= 25 passed in 7.07s ==============================

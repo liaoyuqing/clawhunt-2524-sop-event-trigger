@@ -197,14 +197,14 @@ def main() -> int:
     log6 = read(CHECKS / "ac6-config-source.log")
     dump(
         "ac6-config.txt",
-        "配置来源：环境变量优先，其次读文件",
+        "配置来源：只从环境变量读，没有任何文件兜底",
         [
             "test 文件：tests/test_config_source.py",
             "用例数（pytest 汇总行）：" + summary_line(log6),
             "",
-            "不设环境变量 → 读 config/events.yaml、config/triggers.yaml，8 条事件 / 8 条触发配置",
-            "设 SOP_EVENT_CATALOG_JSON / SOP_TRIGGER_CONFIG_JSON → 用环境变量内容，文件不读",
-            "环境变量里不是合法 JSON → 抛 ConfigError 并指明变量名，不回退到文件",
+            "设 SOP_EVENT_CATALOG_JSON / SOP_TRIGGER_CONFIG_JSON → 整份配置由变量决定",
+            "变量缺失 → 抛 ConfigError 并点名变量，不会去读仓库里的样例文件",
+            "变量里不是合法 JSON、或顶层不是对象 → 同样抛 ConfigError 并指明变量名",
         ],
         "ac6-config-source.log",
     )
@@ -221,7 +221,7 @@ def main() -> int:
             "",
             "在完全没有数据库连接串（unset SOP_TEST_DATABASE_URL）的环境下跑的，验的是：",
             "  · 六运算符语义与空值口径、八个非法运算符被拒；",
-            "  · 事件目录 / 触发配置的加载与校验（文件为默认、环境变量优先、坏 JSON 报错）；",
+            "  · 事件目录 / 触发配置的加载与校验（只从环境变量读，缺失即报错，坏 JSON 与非对象报错）；",
             "  · 两条幂等 SQL 用 PostgreSQL 方言编译后的文本（ON CONFLICT (event_id) DO NOTHING、",
             "    以及带 result in (started, skipped) 的部分索引条件）；",
             "  · 迁移脚本里两层唯一约束的 DDL、求值器源码无解释器调用。",

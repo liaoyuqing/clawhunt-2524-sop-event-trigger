@@ -1,6 +1,6 @@
 AC2 同一事件 id 投递两次只创建一个实例
 test 文件：tests/test_idempotent.py
-用例数（pytest 汇总行）：6 passed in 10.38s
+用例数（pytest 汇总行）：6 passed in 9.67s
 
 [端到端：按生产方口径经收件层投递两次（同一 event_id），再跑消费者]
   收件层第一次 ingested=True / 第二次 ingested=False
@@ -31,5 +31,5 @@ tests/test_idempotent.py::test_concurrent_delivery_and_consumers_single_instance
 tests/test_idempotent.py::test_same_content_different_event_id_starts_two_instances PASSED [ 83%]
 tests/test_idempotent.py::test_terminal_log_is_single_row_and_reason_recorded PASSED [100%]
 
-============================= 6 passed in 10.38s ==============================
+============================== 6 passed in 9.67s ==============================
 

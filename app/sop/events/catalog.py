@@ -1,26 +1,34 @@
-"""事件目录与触发配置的加载（YAML 配置文件维护，改目录不用改代码）。
+"""事件目录与触发配置的加载：**只从环境变量读取**，不读任何文件。
 
-事件目录 events.yaml 形状：
+部署环境的配置由配置中心序列化成 JSON 注入环境变量：
 
-    version: 1
-    events:
-      - name: membership.activated
-        object_type: company            # 由 payload 的哪个对象承载主体
-        required_fields: [membership.company_id, membership.level]
-        description: 会员等级生效
+    SOP_EVENT_CATALOG_JSON   事件目录（JSON）
+    SOP_TRIGGER_CONFIG_JSON  触发配置（JSON）
 
-触发配置 triggers.yaml 形状：
+进程里没有任何默认连接串、默认配置内容或本地文件兜底：变量缺失、不是合法 JSON、
+顶层不是对象，三种情况都在启动时直接报错并指明变量名（fail fast），绝不静默回退——
+否则「跑的是哪份配置」就说不清了。
 
-    version: 1
-    triggers:
-      - id: trg-membership-activated-onboarding
-        event: membership.activated
-        template_code: TPL-MEMBER-ONBOARD
-        object_path: membership.company_id
-        object_type: company
-        conditions:
-          - {field: membership.level, op: in, value: [gold, platinum]}
-        enabled: true
+仓库里 config/*.yaml 是**脱敏的参考样例**（本地起服务、CI 自检时用），不会被运行中的
+服务读取；scripts/export_config_env.py 负责把它们转成环境变量导出的形式，见它的文档。
+
+事件目录形状（JSON）：
+
+    {"version": 1,
+     "events": [{"name": "membership.activated", "object_type": "company",
+                 "required_fields": ["membership.company_id", "membership.level"]}]}
+
+触发配置形状（JSON）：
+
+    {"version": 1,
+     "triggers": [{"id": "trg-membership-activated-onboarding",
+                   "event": "membership.activated",
+                   "template_code": "TPL-MEMBER-ONBOARD",
+                   "object_path": "membership.company_id",
+                   "object_type": "company",
+                   "conditions": [{"field": "membership.level", "op": "in",
+                                   "value": ["gold", "platinum"]}],
+                   "enabled": true}]}
 
 加载即校验：未知运算符、缺必填字段、事件名不在目录内，都在启动时报错（fail fast），
 避免坏配置把队列打成死信风暴。
@@ -32,10 +40,7 @@ import hashlib
 import json
 import os
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
-
-import yaml
 
 from app.sop.events.evaluator import (
     SUPPORTED_OPERATORS,
@@ -55,16 +60,17 @@ __all__ = [
     "ENV_TRIGGERS_JSON",
     "load_catalog",
     "load_triggers",
+    "parse_catalog",
+    "parse_triggers",
+    "operators_supported",
 ]
 
-# 部署环境可用这两个环境变量整份下发配置（JSON），优先级高于文件；
-# 文件路径本身也来自环境变量（SOP_EVENT_CATALOG_PATH / SOP_TRIGGER_CONFIG_PATH）。
 ENV_CATALOG_JSON = "SOP_EVENT_CATALOG_JSON"
 ENV_TRIGGERS_JSON = "SOP_TRIGGER_CONFIG_JSON"
 
 
 class ConfigError(Exception):
-    """配置文件不合法。"""
+    """配置缺失或不合法。"""
 
 
 @dataclass(frozen=True)
@@ -135,41 +141,25 @@ class TriggerConfig:
         return len(self.triggers)
 
 
-def _read_yaml(path: str | Path) -> dict[str, Any]:
-    file_path = Path(path)
-    if not file_path.exists():
-        raise ConfigError(f"配置文件不存在：{file_path}")
-    with file_path.open("r", encoding="utf-8") as handle:
-        data = yaml.safe_load(handle) or {}
+def _read_env(env_key: str) -> dict[str, Any]:
+    """唯一配置来源：环境变量里的 JSON。缺了就报错，没有任何文件兜底。"""
+
+    raw = os.environ.get(env_key)
+    if raw is None or not raw.strip():
+        raise ConfigError(
+            f"缺少环境变量 {env_key}：配置只从环境变量读取，进程内没有默认值或文件兜底。"
+            f"本地起服务可用 scripts/export_config_env.py 生成导出命令。"
+        )
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ConfigError(f"环境变量 {env_key} 不是合法 JSON：{exc}") from exc
     if not isinstance(data, dict):
-        raise ConfigError(f"配置文件顶层必须是映射：{file_path}")
+        raise ConfigError(f"环境变量 {env_key} 的顶层必须是对象")
     return data
 
 
-def _read_source(path: str | Path, env_key: str) -> tuple[dict[str, Any], str]:
-    """优先从环境变量取配置内容，其次才读 path 指向的文件。
-
-    这个顺序是刻意的：部署环境把整份配置经环境变量下发（例如由配置中心注入），
-    容器里就不需要挂任何配置文件；本地开发与仓库自查仍然可以直接读 YAML。
-    两条路径解析出的结构完全一样，后面的校验与加载逻辑共用。
-
-    返回 (配置映射, 来源描述)，来源描述只用于报错信息。
-    """
-
-    inline = os.environ.get(env_key)
-    if inline is not None and inline.strip():
-        try:
-            data = json.loads(inline)
-        except json.JSONDecodeError as exc:
-            raise ConfigError(f"环境变量 {env_key} 不是合法 JSON：{exc}") from exc
-        if not isinstance(data, dict):
-            raise ConfigError(f"环境变量 {env_key} 的顶层必须是映射")
-        return data, f"{env_key}（环境变量）"
-    return _read_yaml(path), str(path)
-
-
-def load_catalog(path: str | Path, env_key: str = ENV_CATALOG_JSON) -> EventCatalog:
-    data, source = _read_source(path, env_key)
+def parse_catalog(data: dict[str, Any], source: str) -> EventCatalog:
     raw_events = data.get("events")
     if not isinstance(raw_events, list) or not raw_events:
         raise ConfigError(f"事件目录 events 必须是非空数组：{source}")
@@ -192,12 +182,11 @@ def load_catalog(path: str | Path, env_key: str = ENV_CATALOG_JSON) -> EventCata
     return catalog
 
 
-def load_triggers(
-    path: str | Path,
-    catalog: EventCatalog | None = None,
-    env_key: str = ENV_TRIGGERS_JSON,
+def parse_triggers(
+    data: dict[str, Any],
+    source: str,
+    catalog: EventCatalog | None,
 ) -> TriggerConfig:
-    data, source = _read_source(path, env_key)
     raw_triggers = data.get("triggers")
     if not isinstance(raw_triggers, list):
         raise ConfigError(f"触发配置 triggers 必须是数组：{source}")
@@ -240,6 +229,21 @@ def load_triggers(
             )
         )
     return TriggerConfig(version=int(data.get("version", 1)), triggers=tuple(parsed))
+
+
+def load_catalog(env_key: str = ENV_CATALOG_JSON) -> EventCatalog:
+    """从环境变量加载事件目录。"""
+
+    return parse_catalog(_read_env(env_key), f"{env_key}（环境变量）")
+
+
+def load_triggers(
+    catalog: EventCatalog | None = None,
+    env_key: str = ENV_TRIGGERS_JSON,
+) -> TriggerConfig:
+    """从环境变量加载触发配置。"""
+
+    return parse_triggers(_read_env(env_key), f"{env_key}（环境变量）", catalog)
 
 
 def operators_supported() -> list[str]:

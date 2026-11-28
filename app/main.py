@@ -3,8 +3,9 @@
 环境变量（全部必填项只有 SOP_DATABASE_URL 一个）：
 
     SOP_DATABASE_URL     postgresql+psycopg://<user>:<password>@<host>:<port>/<db>
+    SOP_TRIGGER_CONFIG_JSON  触发配置（JSON），必填，无默认值与文件兜底
     SOP_DATABASE_SCHEMA  可选，schema 名（测试用，生产留空走 public）
-    SOP_EVENT_CATALOG_PATH / SOP_TRIGGER_CONFIG_PATH  可选，默认仓库内 config/*.yaml
+    SOP_EVENT_CATALOG_JSON   事件目录（JSON），必填，无默认值与文件兜底
 
 启动：uvicorn app.main:app --reload
 """
@@ -31,8 +32,8 @@ async def lifespan(app: FastAPI):
     engine = build_engine(settings)
     app.state.engine = engine
     app.state.session_factory = build_sessionmaker(engine)
-    app.state.catalog = load_catalog(settings.event_catalog_path)
-    app.state.triggers = load_triggers(settings.trigger_config_path, app.state.catalog)
+    app.state.catalog = load_catalog()
+    app.state.triggers = load_triggers(app.state.catalog)
     logger.info(
         "启动完成：事件目录 %d 条，触发器 %d 条",
         len(app.state.catalog.events),

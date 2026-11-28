@@ -1,4 +1,8 @@
-"""配置来源：环境变量优先，其次读文件（不需要连库）。"""
+"""配置来源：只从环境变量读，没有任何文件兜底（不需要连库）。
+
+这一组用例盯的就是统一约定里那一句「配置只从环境变量读取」：
+变量在就用它、变量不在就报错、变量坏了也报错，三条路径都不存在「默默读文件」的分支。
+"""
 
 from __future__ import annotations
 
@@ -14,59 +18,82 @@ from app.sop.events.catalog import (
     load_triggers,
 )
 
-ROOT_EVENTS = "config/events.yaml"
-ROOT_TRIGGERS = "config/triggers.yaml"
 
+def test_env_is_the_only_source(monkeypatch):
+    """设了变量就用变量里的内容，整份配置完全由环境变量决定。"""
 
-def test_file_source_is_default():
-    """不设环境变量时读文件，8 条事件 / 8 条触发配置。"""
-
-    catalog = load_catalog(ROOT_EVENTS)
-    triggers = load_triggers(ROOT_TRIGGERS, catalog)
-    assert len(catalog.names()) == 8
-    assert len(triggers) == 8
-
-
-def test_env_source_wins_over_file(monkeypatch):
-    """设了环境变量就用环境变量里的内容，文件根本不读。"""
-
-    inline_catalog = {
-        "version": 1,
-        "events": [
+    monkeypatch.setenv(
+        ENV_CATALOG_JSON,
+        json.dumps(
             {
-                "name": "membership.activated",
-                "object_type": "company",
-                "required_fields": ["membership.company_id"],
+                "version": 1,
+                "events": [
+                    {
+                        "name": "membership.activated",
+                        "object_type": "company",
+                        "required_fields": ["membership.company_id"],
+                    }
+                ],
             }
-        ],
-    }
-    monkeypatch.setenv(ENV_CATALOG_JSON, json.dumps(inline_catalog))
-    catalog = load_catalog("不存在的路径.yaml")
+        ),
+    )
+    catalog = load_catalog()
     assert catalog.names() == ["membership.activated"]
     assert catalog.get("membership.activated").required_fields == ("membership.company_id",)
 
-    inline_triggers = {
-        "version": 1,
-        "triggers": [
+    monkeypatch.setenv(
+        ENV_TRIGGERS_JSON,
+        json.dumps(
             {
-                "id": "trg-from-env",
-                "event": "membership.activated",
-                "template_code": "TPL-FROM-ENV",
-                "conditions": [{"field": "membership.level", "op": "eq", "value": "gold"}],
+                "version": 1,
+                "triggers": [
+                    {
+                        "id": "trg-from-env",
+                        "event": "membership.activated",
+                        "template_code": "TPL-FROM-ENV",
+                        "conditions": [{"field": "membership.level", "op": "eq", "value": "gold"}],
+                    }
+                ],
             }
-        ],
-    }
-    monkeypatch.setenv(ENV_TRIGGERS_JSON, json.dumps(inline_triggers))
-    triggers = load_triggers("也不存在的路径.yaml", catalog)
+        ),
+    )
+    triggers = load_triggers(catalog)
     assert len(triggers) == 1
     assert triggers.triggers[0].id == "trg-from-env"
 
 
+def test_missing_env_raises_instead_of_reading_files(monkeypatch):
+    """变量缺失时直接报错并点名变量，不会去读仓库里的样例文件。"""
+
+    monkeypatch.delenv(ENV_CATALOG_JSON, raising=False)
+    with pytest.raises(ConfigError) as exc:
+        load_catalog()
+    assert ENV_CATALOG_JSON in str(exc.value)
+
+    monkeypatch.delenv(ENV_TRIGGERS_JSON, raising=False)
+    with pytest.raises(ConfigError) as exc2:
+        load_triggers()
+    assert ENV_TRIGGERS_JSON in str(exc2.value)
+
+
 def test_bad_env_payload_is_rejected(monkeypatch):
-    """环境变量里不是合法 JSON 时明确报错，而不是回退到文件把问题掩盖掉。"""
+    """变量里不是合法 JSON 时明确报错，而不是回退到别的地方把问题掩盖掉。"""
 
     monkeypatch.setenv(ENV_CATALOG_JSON, "{not json")
     with pytest.raises(ConfigError) as exc:
-        load_catalog(ROOT_EVENTS)
+        load_catalog()
     assert ENV_CATALOG_JSON in str(exc.value)
 
+
+def test_non_object_payload_is_rejected(monkeypatch):
+    """顶层必须是对象：数组、字符串这些形状在加载期就被挡下。"""
+
+    monkeypatch.setenv(ENV_CATALOG_JSON, "[1, 2, 3]")
+    with pytest.raises(ConfigError) as exc:
+        load_catalog()
+    assert "顶层" in str(exc.value)
+
+    monkeypatch.setenv(ENV_TRIGGERS_JSON, json.dumps({"version": 1, "triggers": "not-a-list"}))
+    with pytest.raises(ConfigError) as exc2:
+        load_triggers(None)
+    assert "triggers" in str(exc2.value)

@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -100,8 +101,12 @@ async def main() -> int:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    catalog = load_catalog(ROOT / "config" / "events.yaml")
-    triggers = load_triggers(ROOT / "config" / "triggers.yaml", catalog)
+    # 与运行期同一条加载路径：样例 → 环境变量 → load_catalog()（只读环境变量）
+    from config_samples import sample_env
+
+    os.environ.update(sample_env())
+    catalog = load_catalog()
+    triggers = load_triggers(catalog)
     report: dict[str, object] = {"schema": schema}
     try:
         # --- AC1：条件满足启动、不满足 skipped ---

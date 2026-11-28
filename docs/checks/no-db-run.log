@@ -1,5 +1,5 @@
-ssssss...ssssssssssss..................................................s [ 97%]
-s.                                                                       [100%]
+ssssss....ssssssssssss.................................................. [ 96%]
+ss.                                                                      [100%]
 =========================== short test summary info ===========================
 SKIPPED [1] tests\test_conditions.py:22: 需要设置 SOP_TEST_DATABASE_URL（postgresql+psycopg://...）：本单的幂等、并发领取、部分唯一索引都是数据库语义，必须真库验证；不设该变量时这些用例整体 skip，离线纯逻辑用例（tests/test_offline_logic.py）仍会照常运行
 SKIPPED [3] tests\test_conditions.py:69: 需要设置 SOP_TEST_DATABASE_URL（postgresql+psycopg://...）：本单的幂等、并发领取、部分唯一索引都是数据库语义，必须真库验证；不设该变量时这些用例整体 skip，离线纯逻辑用例（tests/test_offline_logic.py）仍会照常运行
@@ -19,4 +19,4 @@ SKIPPED [1] tests\test_idempotent.py:160: 需要设置 SOP_TEST_DATABASE_URL（p
 SKIPPED [1] tests\test_idempotent.py:177: 需要设置 SOP_TEST_DATABASE_URL（postgresql+psycopg://...）：本单的幂等、并发领取、部分唯一索引都是数据库语义，必须真库验证；不设该变量时这些用例整体 skip，离线纯逻辑用例（tests/test_offline_logic.py）仍会照常运行
 SKIPPED [1] tests\test_operator_reject.py:70: 需要设置 SOP_TEST_DATABASE_URL（postgresql+psycopg://...）：本单的幂等、并发领取、部分唯一索引都是数据库语义，必须真库验证；不设该变量时这些用例整体 skip，离线纯逻辑用例（tests/test_offline_logic.py）仍会照常运行
 SKIPPED [1] tests\test_operator_reject.py:138: 需要设置 SOP_TEST_DATABASE_URL（postgresql+psycopg://...）：本单的幂等、并发领取、部分唯一索引都是数据库语义，必须真库验证；不设该变量时这些用例整体 skip，离线纯逻辑用例（tests/test_offline_logic.py）仍会照常运行
-54 passed, 20 skipped in 0.14s
+55 passed, 20 skipped in 0.15s

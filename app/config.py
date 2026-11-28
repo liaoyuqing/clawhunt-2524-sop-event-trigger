@@ -1,13 +1,9 @@
-"""运行期配置。所有连接串与开关只从环境变量读取，代码里不存任何凭据。"""
+"""运行期配置。所有连接串与配置只从环境变量读取，代码里不存任何凭据与默认值。"""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
@@ -22,9 +18,13 @@ class Settings(BaseSettings):
     pool_size: int = 5
     pool_max_overflow: int = 5
 
-    # 事件目录与触发配置（YAML），相对仓库根目录
-    event_catalog_path: str = str(BASE_DIR / "config" / "events.yaml")
-    trigger_config_path: str = str(BASE_DIR / "config" / "triggers.yaml")
+    # 事件目录与触发配置：整份 JSON 经环境变量下发，缺了就在启动时报错（无文件兜底）
+    event_catalog_json: str = Field(
+        ..., description="事件目录 JSON（环境变量 SOP_EVENT_CATALOG_JSON）"
+    )
+    trigger_config_json: str = Field(
+        ..., description="触发配置 JSON（环境变量 SOP_TRIGGER_CONFIG_JSON）"
+    )
 
     # 消费策略
     max_attempts: int = Field(3, ge=1, le=10, description="单事件最大处理次数，写满后进死信")

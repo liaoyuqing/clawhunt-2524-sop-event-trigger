@@ -1,26 +1,33 @@
-"""配置自检：加载事件目录与触发配置，打印条目并校验六个运算符白名单。
+"""配置自检：把 config/ 下的样例导出成环境变量，再走生产同一条加载路径校验。
 
 用法：python scripts/check_config.py
-不需要数据库，可在 CI 的静态检查阶段跑。
+不需要数据库，可在 CI 的静态检查阶段跑。它做的事就是运行中的服务启动时做的事：
+把配置塞进 SOP_EVENT_CATALOG_JSON / SOP_TRIGGER_CONFIG_JSON 两个环境变量，再调
+load_catalog() / load_triggers()——两者都只从环境变量读，没有任何文件兜底。
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
-from app.config import BASE_DIR  # noqa: E402
+from config_samples import sample_env  # noqa: E402
+
 from app.sop.events.catalog import load_catalog, load_triggers  # noqa: E402
 from app.sop.events.evaluator import SUPPORTED_OPERATORS  # noqa: E402
 
 
 def main() -> int:
-    catalog = load_catalog(Path(BASE_DIR) / "config" / "events.yaml")
-    triggers = load_triggers(Path(BASE_DIR) / "config" / "triggers.yaml", catalog)
+    # 样例 → 环境变量（与生产部署时配置中心注入的两个变量完全相同）
+    os.environ.update(sample_env())
+    catalog = load_catalog()
+    triggers = load_triggers(catalog)
     print(f"事件目录：{len(catalog.events)} 条，fingerprint={catalog.fingerprint}")
     for name in catalog.names():
         definition = catalog.events[name]

@@ -1,9 +1,9 @@
 AC1 条件满足启动实例、条件不满足记为 skipped
 test 文件：tests/test_conditions.py
-用例数（pytest 汇总行）：6 passed in 10.03s
+用例数（pytest 汇总行）：6 passed in 8.94s
 
 [端到端（scripts/demo_scenarios.py，真库真表）]
-  gold 事件 event_id=demo-ac1-gold → result=started，reason=条件满足，instance_id=c422d3a0-7933-4c4a-9e88-e60c8d65e1f9
+  gold 事件 event_id=demo-ac1-gold → result=started，reason=条件满足，instance_id=fa37bcd0-53db-429a-93b1-76ed2697c282
   bronze 事件 event_id=demo-ac1-bronze → result=skipped，reason=条件不满足，instance_id=None
   同批统计：{"claimed": 2, "started": 1, "skipped": 1, "failed": 0, "duplicate": 0, "deadlettered": 0, "errors": []}
   表计数：{"sop_trigger_log": 2, "sop_instance": 1, "sop_dead_letter": 0, "sop_domain_event": 2}
@@ -24,5 +24,5 @@ tests/test_conditions.py::test_gte_boundary_includes_equal[100001-started] PASSE
 tests/test_conditions.py::test_multi_condition_all_must_match PASSED     [ 83%]
 tests/test_conditions.py::test_empty_condition_set_matches PASSED        [100%]
 
-============================= 6 passed in 10.03s ==============================
+============================== 6 passed in 8.94s ==============================
 

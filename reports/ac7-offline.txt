@@ -1,54 +1,18 @@
 离线自检：不连数据库也能验的部分
 test 文件：tests/test_offline_logic.py
-用例数（pytest 汇总行）：28 passed in 0.07s
+用例数（pytest 汇总行）：28 passed in 0.06s
 
 在完全没有数据库连接串（unset SOP_TEST_DATABASE_URL）的环境下跑的，验的是：
   · 六运算符语义与空值口径、八个非法运算符被拒；
-  · 事件目录 / 触发配置的加载与校验（文件为默认、环境变量优先、坏 JSON 报错）；
+  · 事件目录 / 触发配置的加载与校验（只从环境变量读，缺失即报错，坏 JSON 与非对象报错）；
   · 两条幂等 SQL 用 PostgreSQL 方言编译后的文本（ON CONFLICT (event_id) DO NOTHING、
     以及带 result in (started, skipped) 的部分索引条件）；
   · 迁移脚本里两层唯一约束的 DDL、求值器源码无解释器调用。
 
 同一环境下整套用例的表现（依赖真库的会 skip 并给出原因，不会静默通过）：
-  54 passed, 20 skipped in 0.14s
+  55 passed, 20 skipped in 0.15s
 
 ===== 原始输出（ac7-offline.log）=====
-============================= test session starts =============================
-platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
-rootdir: E:\AI接单\Clawhunt-2\delivery\work\2524\repo
-configfile: pyproject.toml
-plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
-asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
-collecting ... collected 28 items
-
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.level-eq-gold-True] PASSED [  3%]
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.level-eq-bronze-False] PASSED [  7%]
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.level-ne-bronze-True] PASSED [ 10%]
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.level-in-value3-True] PASSED [ 14%]
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.level-in-value4-False] PASSED [ 17%]
-tests/test_offline_logic.py::test_operator_semantics_offline[opportunity.amount_cents-gte-100000-True] PASSED [ 21%]
-tests/test_offline_logic.py::test_operator_semantics_offline[opportunity.amount_cents-gte-100001-False] PASSED [ 25%]
-tests/test_offline_logic.py::test_operator_semantics_offline[event.seats-lte-30-True] PASSED [ 28%]
-tests/test_offline_logic.py::test_operator_semantics_offline[event.seats-lte-29-False] PASSED [ 32%]
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.first_time-exists-True-True] PASSED [ 35%]
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.absent_field-exists-True-False] PASSED [ 39%]
-tests/test_offline_logic.py::test_operator_semantics_offline[membership.absent_field-exists-False-True] PASSED [ 42%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[regex] PASSED [ 46%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[and] PASSED [ 50%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[or] PASSED [ 53%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[not] PASSED [ 57%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[contains] PASSED [ 60%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[] PASSED [ 64%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[SQL] PASSED [ 67%]
-tests/test_offline_logic.py::test_unsupported_operator_rejected_offline[eval] PASSED [ 71%]
-tests/test_offline_logic.py::test_missing_value_is_false_for_every_operator PASSED [ 75%]
-tests/test_offline_logic.py::test_parse_and_validate_conditions PASSED   [ 78%]
-tests/test_offline_logic.py::test_catalog_and_triggers_load_from_files_offline PASSED [ 82%]
-tests/test_offline_logic.py::test_catalog_and_triggers_load_from_env_offline PASSED [ 85%]
-tests/test_offline_logic.py::test_inbox_sql_uses_unique_event_id_conflict_clause PASSED [ 89%]
-tests/test_offline_logic.py::test_trigger_log_sql_uses_partial_unique_conflict_clause PASSED [ 92%]
-tests/test_offline_logic.py::test_migration_declares_both_uniqueness_constraints PASSED [ 96%]
-tests/test_offline_logic.py::test_no_interpreter_calls_in_evaluator_source PASSED [100%]
-
-============================= 28 passed in 0.07s ==============================
+............................                                             [100%]
+28 passed in 0.06s
 

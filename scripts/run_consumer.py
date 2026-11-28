@@ -33,8 +33,8 @@ async def _main(once: bool) -> int:
     settings = get_settings()
     engine = build_engine(settings)
     factory = build_sessionmaker(engine)
-    catalog = load_catalog(settings.event_catalog_path)
-    triggers = load_triggers(settings.trigger_config_path, catalog)
+    catalog = load_catalog()
+    triggers = load_triggers(catalog)
     consumer = EventConsumer(
         factory,
         catalog=catalog,

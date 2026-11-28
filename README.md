@@ -94,7 +94,7 @@ python -m pytest tests/test_offline_logic.py -q
 
 ```
 app/sop/events/evaluator.py      六运算符条件求值器（白名单分派，无解释器调用）
-app/sop/events/catalog.py        事件目录 / 触发配置加载与校验（YAML）
+app/sop/events/catalog.py        事件目录 / 触发配置加载与校验（只读环境变量）
 app/sop/events/ingest.py         收件层（inbox）幂等落库：重投不落第二行
 app/sop/events/triggers.py       trigger_config 匹配 → 幂等写日志 → 启动实例
 app/sop/events/consumer.py       outbox 消费者（SKIP LOCKED 领取、重试、死信）
@@ -105,8 +105,10 @@ app/models/sop_instance.py       sop_instance 实例表
 app/models/deadletter.py         sop_dead_letter 死信表
 app/api/sop.py                   GET /api/sop/trigger-logs 与按事件 id 查询
 app/main.py                      FastAPI 入口 /healthz
-config/events.yaml               事件目录（配置维护，改这里不用改代码）
-config/triggers.yaml             触发配置（trigger_config）
+config/events.yaml               事件目录样例（经 scripts/config_samples.py 转成环境变量）
+config/triggers.yaml             触发配置样例（同上）
+scripts/config_samples.py        样例读取与「样例 → 环境变量」转换
+scripts/export_config_env.py     打印环境变量导出语句（bash / PowerShell / cmd）
 alembic/versions/0001_*.py       建表迁移
 scripts/                         配置自检、事件桩、消费者入口
 tests/                           按 AC 分开的用例
@@ -115,7 +117,7 @@ docs/checks/                     测试与自检的原始输出
 
 ---
 
-## 3. 事件目录（config/events.yaml）
+## 3. 事件目录（SOP_EVENT_CATALOG_JSON，样例见 config/events.yaml）
 
 ```yaml
 version: 1
@@ -126,11 +128,22 @@ events:
     description: 会员等级生效
 ```
 
-配置来源有两层，**环境变量优先**：设了 `SOP_EVENT_CATALOG_JSON`（整份目录的 JSON）
-就用它、文件根本不读；没设才读 `SOP_EVENT_CATALOG_PATH` 指向的文件（默认 `config/events.yaml`）。
-触发配置同理（`SOP_TRIGGER_CONFIG_JSON` / `SOP_TRIGGER_CONFIG_PATH`）。部署时由配置中心
-把整份配置经环境变量下发，容器里不用挂任何配置文件；本地开发直接改 YAML 即可。两条
-路径解析出的结构与后续校验完全一致，环境变量里不是合法 JSON 会直接报错而不是回退到文件。
+**配置只从环境变量读**：`SOP_EVENT_CATALOG_JSON` 是整份事件目录的 JSON，
+`SOP_TRIGGER_CONFIG_JSON` 是整份触发配置的 JSON，两个都必填，进程里没有任何默认值、
+也没有「变量没设就去读文件」的兜底分支 —— 变量缺失、不是合法 JSON、顶层不是对象，
+三种情况都在启动时直接报错并指明变量名（fail fast），避免「跑的是哪份配置」说不清。
+
+仓库里的 `config/events.yaml`、`config/triggers.yaml` 是**脱敏的参考样例**：本地起服务、
+CI 自检、跑测试时由 `scripts/config_samples.py` 读出来塞进上面两个环境变量，走的正是
+运行期那条加载路径。
+
+```bash
+# 把样例导出成环境变量（bash / PowerShell / cmd 三选一）
+eval "$(python scripts/export_config_env.py --shell bash)"
+python scripts/export_config_env.py --shell powershell   # Windows PowerShell
+```
+
+生产部署由配置中心直接下发同样两个变量，容器里不需要挂任何配置文件，也不需要 PyYAML。
 
 当前目录 8 条：`membership.activated`、`event.created`、`event.cancelled`、
 `connect_request.created`、`opportunity.created`、`visit.scheduled`、
@@ -194,8 +207,8 @@ triggers:
       - {field: membership.first_time, op: eq, value: true}
 ```
 
-触发配置的读取顺序同上：`SOP_TRIGGER_CONFIG_JSON`（环境变量，JSON）优先，其次
-`SOP_TRIGGER_CONFIG_PATH`（默认 `config/triggers.yaml`）。
+触发配置同样只从 `SOP_TRIGGER_CONFIG_JSON` 读，形状见上面的 YAML 样例（YAML 与 JSON 是
+一一对应的数据结构，`scripts/export_config_env.py` 演示了转换）。
 
 加载时做三步硬校验（任何一步失败都在启动时报错，不让坏配置进队列）：
 事件名必须在目录里、`id` 不得重复、`conditions` 里的运算符必须在白名单内。
@@ -296,7 +309,7 @@ do nothing returning id`：**返回 0 行即判定重复**，既不重复写日�
 | `tests/test_deadletter.py` | AC3：3 次失败进死信、死信不再领取、第三次成功不进死信 | 3 |
 | `tests/test_operator_reject.py` | AC4：六运算符语义、8 个非法运算符、坏配置不影响队列、源码无解释器调用 | 25 |
 | `tests/test_consumer_concurrency.py` | AC5：3 消费者各处理一次、查询接口过滤与分页 | 3 |
-| `tests/test_config_source.py` | 配置来源：文件为默认、环境变量优先、坏 JSON 明确报错 | 3 |
+| `tests/test_config_source.py` | 配置来源：只读环境变量、缺失即报错、坏 JSON 与顶层非对象被拒 | 4 |
 | `tests/test_offline_logic.py` | **不需要数据库**：运算符语义与空值口径、非法运算符、配置加载、两条幂等 SQL 的编译文本、迁移里的唯一约束 DDL、源码无解释器调用 | 28 |
 | 合计 | | **74**（参数化展开后；不设数据库连接串时 28 个离线用例仍会跑） |
 

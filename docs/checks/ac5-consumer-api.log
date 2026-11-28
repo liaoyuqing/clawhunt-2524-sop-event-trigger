@@ -10,4 +10,4 @@ tests/test_consumer_concurrency.py::test_three_consumers_process_each_event_exac
 tests/test_consumer_concurrency.py::test_trigger_logs_api_filters_and_pagination PASSED [ 66%]
 tests/test_consumer_concurrency.py::test_time_range_filter_is_inclusive PASSED [100%]
 
-============================= 3 passed in 11.02s ==============================
+============================= 3 passed in 11.07s ==============================
