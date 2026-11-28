@@ -1,0 +1,56 @@
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
+rootdir: E:\AI接单\Clawhunt-2\delivery\work\2524\clean
+configfile: pyproject.toml
+testpaths: tests
+plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collecting ... collected 45 items
+
+tests/test_conditions.py::test_condition_met_starts_instance_and_unmet_is_skipped PASSED [  2%]
+tests/test_conditions.py::test_gte_boundary_includes_equal[99999-skipped] PASSED [  4%]
+tests/test_conditions.py::test_gte_boundary_includes_equal[100000-started] PASSED [  6%]
+tests/test_conditions.py::test_gte_boundary_includes_equal[100001-started] PASSED [  8%]
+tests/test_conditions.py::test_multi_condition_all_must_match PASSED     [ 11%]
+tests/test_conditions.py::test_empty_condition_set_matches PASSED        [ 13%]
+tests/test_config_source.py::test_file_source_is_default PASSED          [ 15%]
+tests/test_config_source.py::test_env_source_wins_over_file PASSED       [ 17%]
+tests/test_config_source.py::test_bad_env_payload_is_rejected PASSED     [ 20%]
+tests/test_consumer_concurrency.py::test_three_consumers_process_each_event_exactly_once PASSED [ 22%]
+tests/test_consumer_concurrency.py::test_trigger_logs_api_filters_and_pagination PASSED [ 24%]
+tests/test_consumer_concurrency.py::test_time_range_filter_is_inclusive PASSED [ 26%]
+tests/test_deadletter.py::test_malformed_event_retries_three_times_then_deadletters PASSED [ 28%]
+tests/test_deadletter.py::test_deadlettered_event_is_not_claimed_again PASSED [ 31%]
+tests/test_deadletter.py::test_third_attempt_success_does_not_deadletter PASSED [ 33%]
+tests/test_idempotent.py::test_same_event_id_twice_creates_one_instance PASSED [ 35%]
+tests/test_idempotent.py::test_sequential_redelivery_after_commit PASSED [ 37%]
+tests/test_idempotent.py::test_concurrent_redelivery_still_single_instance PASSED [ 40%]
+tests/test_idempotent.py::test_same_content_different_event_id_starts_two_instances PASSED [ 42%]
+tests/test_idempotent.py::test_duplicate_does_not_write_second_log_row PASSED [ 44%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.level-eq-gold-True] PASSED [ 46%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.level-eq-bronze-False] PASSED [ 48%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.level-ne-bronze-True] PASSED [ 51%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.level-in-value3-True] PASSED [ 53%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.level-in-value4-False] PASSED [ 55%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.score-gte-100-True] PASSED [ 57%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.score-gte-101-False] PASSED [ 60%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.score-lte-100-True] PASSED [ 62%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.score-lte-99-False] PASSED [ 64%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.level-exists-True-True] PASSED [ 66%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.missing-exists-False-True] PASSED [ 68%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.note-exists-False-True] PASSED [ 71%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.missing-eq-x-False] PASSED [ 73%]
+tests/test_operator_reject.py::test_six_supported_operators_semantics[membership.note-in-value13-False] PASSED [ 75%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[regex] PASSED [ 77%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[and] PASSED [ 80%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[or] PASSED [ 82%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[not] PASSED [ 84%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[contains] PASSED [ 86%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[] PASSED [ 88%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[SQL] PASSED [ 91%]
+tests/test_operator_reject.py::test_unsupported_operator_rejected[eval] PASSED [ 93%]
+tests/test_operator_reject.py::test_bad_operator_in_trigger_marks_failed_and_queue_continues PASSED [ 95%]
+tests/test_operator_reject.py::test_bad_operator_does_not_stop_following_events PASSED [ 97%]
+tests/test_operator_reject.py::test_no_eval_or_exec_in_source PASSED     [100%]
+
+============================= 45 passed in 42.42s =============================
