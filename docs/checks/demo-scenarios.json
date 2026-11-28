@@ -1,5 +1,5 @@
 {
-  "schema": "sop_demo_ff57325d08",
+  "schema": "sop_demo_286e11101f",
   "ac1": {
     "stats": {
       "claimed": 2,
@@ -24,7 +24,7 @@
         "reason": "条件满足",
         "error_reason": null,
         "attempts": 1,
-        "instance_id": "99402825-74b8-4048-8006-d5b29cb5365a",
+        "instance_id": "c422d3a0-7933-4c4a-9e88-e60c8d65e1f9",
         "object_ref": "c-0001"
       }
     ],
@@ -42,16 +42,27 @@
     ]
   },
   "ac2": {
+    "ingest_first": true,
+    "ingest_second": false,
+    "inbox_rows": 1,
     "stats": {
-      "claimed": 2,
+      "claimed": 1,
       "started": 1,
+      "skipped": 0,
+      "failed": 0,
+      "duplicate": 0,
+      "deadlettered": 0,
+      "errors": []
+    },
+    "stats_after_rearm": {
+      "claimed": 1,
+      "started": 0,
       "skipped": 0,
       "failed": 0,
       "duplicate": 1,
       "deadlettered": 0,
       "errors": []
     },
-    "delivered_rows": 2,
     "instances_before": 0,
     "instances_after": 1,
     "logs": [
@@ -62,7 +73,7 @@
         "reason": "条件满足",
         "error_reason": null,
         "attempts": 1,
-        "instance_id": "558f5620-343e-4e95-a56b-98c8d7e6e3f5",
+        "instance_id": "5d1a031b-6576-4cae-bbb4-884dd1f0bc69",
         "object_ref": "c-0003"
       }
     ]
@@ -127,7 +138,7 @@
         "reason": "条件满足",
         "error_reason": null,
         "attempts": 1,
-        "instance_id": "bbe21202-74a1-444c-beff-6b4022650b92",
+        "instance_id": "19062276-6a87-445c-b6e1-b3e41a7ecdb1",
         "object_ref": "c-0005"
       }
     ],
@@ -188,6 +199,6 @@
     "sop_trigger_log": 8,
     "sop_instance": 3,
     "sop_dead_letter": 1,
-    "sop_domain_event": 6
+    "sop_domain_event": 5
   }
 }

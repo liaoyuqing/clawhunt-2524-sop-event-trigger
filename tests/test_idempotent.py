@@ -1,24 +1,25 @@
 """AC2：同一事件 id 投递两次只创建一个实例。
 
-三层证据，缺一层都不算：
+五层证据，缺一层都不算：
 
-1. 顺序两次 → 实例 1 行、终态日志 1 行（不是 2 行，日志也没重复写）；
-2. 实例启动函数被调用 1 次（spy），证明第二次根本没走到启动；
-3. 并发两次 → 仍 1 行，且没有 IntegrityError 冒出来；
-4. 反向用例：内容相同但 event_id 不同 → 必须起 2 个实例（证明幂等键是 event_id，不是内容哈希）。
+1. 收件层：同一 event_id 投两次，第二行进不来（ingested=False），表里只有 1 行
+   —— 这是生产方重投时真正发生的事，先把它测住；
+2. 消费层：已经处理过的事件被重新置回 pending 再消费，不起第二个实例（duplicate）；
+3. 并发：两个消费者同时抢同一批，唯一约束吞掉重复，无 IntegrityError；
+4. 实例启动函数只被调用 1 次（spy），证明第二次根本没走到启动；
+5. 反向：内容相同但 event_id 不同 → 必须起 2 个实例（幂等键是 event_id，不是内容哈希）。
 """
 
 from __future__ import annotations
 
 import asyncio
-import uuid
 
 import pytest
 from sqlalchemy import func, select
 
+from app.models.domain_event import EventStatus, SopDomainEvent
 from app.models.sop_instance import SopInstance
 from app.models.trigger_log import TriggerLog, TriggerResult
-from app.sop.events import triggers as triggers_module
 
 pytestmark = pytest.mark.db
 
@@ -29,7 +30,7 @@ class _SpyStarter:
 
     async def __call__(self, session, *, trigger, event, object_ref, org_id, site_id):
         self.calls.append(event.event_id)
-        return await _real_start(
+        return await start_instance(
             session,
             trigger=trigger,
             event=event,
@@ -39,155 +40,132 @@ class _SpyStarter:
         )
 
 
-_real_start = None
+from app.sop.events.instance_stub import start_instance  # noqa: E402
 
 
-@pytest.fixture(autouse=True)
-def _capture_real_starter():
-    global _real_start
-    from app.sop.events.instance_stub import start_instance
-
-    _real_start = start_instance
-    yield
-
-
-async def _run_consumer(session_factory, catalog, trigger_config, worker_id, starter=None):
+def _consumer(session_factory, catalog, trigger_config, worker_id, starter=None, batch_size=10):
     from app.sop.events.consumer import EventConsumer
 
-    consumer = EventConsumer(
+    return EventConsumer(
         session_factory,
         catalog=catalog,
         triggers=trigger_config,
         worker_id=worker_id,
         starter=starter,
+        batch_size=batch_size,
     )
-    return await consumer.drain()
+
+
+async def _counts(session_factory, event_id: str):
+    async with session_factory() as session:
+        rows = (
+            await session.execute(
+                select(func.count()).select_from(SopDomainEvent).where(SopDomainEvent.event_id == event_id)
+            )
+        ).scalar_one()
+        instances = (
+            await session.execute(
+                select(func.count()).select_from(SopInstance).where(SopInstance.source_event_id == event_id)
+            )
+        ).scalar_one()
+        logs = (
+            await session.execute(
+                select(func.count()).select_from(TriggerLog).where(TriggerLog.event_id == event_id)
+            )
+        ).scalar_one()
+    return rows, instances, logs
+
+
+async def test_same_event_id_twice_only_one_inbox_row(deliver, session_factory):
+    """收件层：同 id 投两次只落一行，第二次明确返回 ingested=False。"""
+
+    payload = {"membership": {"company_id": "c-0001", "level": "gold", "first_time": True}}
+    first = await deliver(event_id="evt-ac2-inbox", payload=payload)
+    second = await deliver(event_id="evt-ac2-inbox", payload=payload)
+
+    assert first.ingested is True
+    assert second.ingested is False, "重投必须被收件层唯一约束挡住"
+    rows, instances, logs = await _counts(session_factory, "evt-ac2-inbox")
+    assert rows == 1
+    assert instances == 0 and logs == 0, "还没消费，实例与日志都应为 0"
 
 
 async def test_same_event_id_twice_creates_one_instance(
-    session_factory, catalog, trigger_config, event_factory, gold_payload
+    deliver, session_factory, catalog, trigger_config, gold_payload
 ):
+    """同 id 投两次（走收件层）后消费：1 个实例、1 条终态日志、启动函数只调 1 次。"""
+
     spy = _SpyStarter()
-    async with session_factory() as session:
-        session.add(event_factory(event_id="evt-ac2-seq-1", payload=gold_payload))
-        session.add(event_factory(event_id="evt-ac2-seq-1", payload=gold_payload))
-        await session.commit()
+    await deliver(event_id="evt-ac2-seq-1", payload=gold_payload)
+    await deliver(event_id="evt-ac2-seq-1", payload=gold_payload)
 
-    stats = await _run_consumer(session_factory, catalog, trigger_config, "ac2-seq", spy)
-    assert stats.started + stats.duplicate >= 1
+    stats = await _consumer(session_factory, catalog, trigger_config, "ac2-seq", spy).drain()
 
-    async with session_factory() as session:
-        instances = (await session.execute(select(func.count()).select_from(SopInstance))).scalar_one()
-        terminal = (
-            await session.execute(
-                select(func.count())
-                .select_from(TriggerLog)
-                .where(
-                    TriggerLog.event_id == "evt-ac2-seq-1",
-                    TriggerLog.result.in_([TriggerResult.started, TriggerResult.skipped]),
-                )
-            )
-        ).scalar_one()
-        all_logs = (
-            await session.execute(
-                select(func.count()).select_from(TriggerLog).where(TriggerLog.event_id == "evt-ac2-seq-1")
-            )
-        ).scalar_one()
-
+    rows, instances, logs = await _counts(session_factory, "evt-ac2-seq-1")
+    assert stats.claimed == 1, "收件层只留一行，消费者只该领取一次"
+    assert stats.started == 1
+    assert rows == 1
     assert instances == 1
-    assert terminal == 1
-    assert all_logs == 1, "失败/重复不得额外写日志，终态日志必须只有 1 条"
+    assert logs == 1, "终态日志只有 1 条（不是 2 条，日志也没重复写）"
     assert spy.calls == ["evt-ac2-seq-1"], f"启动函数应只被调用一次，实际 {spy.calls}"
 
 
-async def test_sequential_redelivery_after_commit(
-    session_factory, catalog, trigger_config, event_factory, gold_payload
+async def test_rearmed_event_does_not_start_second_instance(
+    deliver, session_factory, catalog, trigger_config, gold_payload
 ):
-    """第一轮消费完成后再投一次（模拟上游补偿重投），仍不得起第二个实例。"""
+    """把已处理的事件手动置回 pending 再消费（模拟上游补偿重投）：判 duplicate，不起实例。"""
 
-    from app.sop.events.consumer import EventConsumer
-
-    async with session_factory() as session:
-        session.add(event_factory(event_id="evt-ac2-second-wave", payload=gold_payload))
-        await session.commit()
-
-    first = EventConsumer(session_factory, catalog=catalog, triggers=trigger_config, worker_id="w1")
-    await first.drain()
+    await deliver(event_id="evt-ac2-rearm", payload=gold_payload)
+    await _consumer(session_factory, catalog, trigger_config, "ac2-rearm").drain()
 
     async with session_factory() as session:
-        session.add(event_factory(event_id="evt-ac2-second-wave", payload=gold_payload))
-        await session.commit()
-
-    second = EventConsumer(session_factory, catalog=catalog, triggers=trigger_config, worker_id="w1")
-    stats = await second.drain()
-
-    async with session_factory() as session:
-        instances = (await session.execute(select(func.count()).select_from(SopInstance))).scalar_one()
-        logs = (
-            await session.execute(
-                select(func.count()).select_from(TriggerLog).where(TriggerLog.event_id == "evt-ac2-second-wave")
-            )
+        event = (
+            await session.execute(select(SopDomainEvent).where(SopDomainEvent.event_id == "evt-ac2-rearm"))
         ).scalar_one()
+        event.status = EventStatus.pending
+        event.attempts = 0
+        await session.commit()
 
-    assert stats.duplicate == 1
+    stats = await _consumer(session_factory, catalog, trigger_config, "ac2-rearm").drain()
+
+    _, instances, logs = await _counts(session_factory, "evt-ac2-rearm")
+    assert stats.duplicate == 1, "第二次处理必须判重复"
+    assert stats.started == 0
     assert instances == 1
     assert logs == 1
 
 
-async def test_concurrent_redelivery_still_single_instance(
-    session_factory, catalog, trigger_config, event_factory, gold_payload
+async def test_concurrent_delivery_and_consumers_single_instance(
+    deliver, session_factory, catalog, trigger_config, gold_payload
 ):
-    """两个消费者同时处理同一 event_id：唯一约束吞掉重复，无 IntegrityError。"""
+    """并发投递 + 两个消费者同时抢：仍 1 行收件、1 个实例、无 IntegrityError。"""
 
-    from app.sop.events.consumer import EventConsumer
+    await asyncio.gather(
+        deliver(event_id="evt-ac2-concurrent", payload=gold_payload),
+        deliver(event_id="evt-ac2-concurrent", payload=gold_payload),
+    )
 
-    async with session_factory() as session:
-        session.add_all(
-            [
-                event_factory(event_id="evt-ac2-concurrent", payload=gold_payload),
-                event_factory(event_id="evt-ac2-concurrent", payload=gold_payload),
-            ]
-        )
-        await session.commit()
-
-    c1 = EventConsumer(session_factory, catalog=catalog, triggers=trigger_config, worker_id="c1", batch_size=1)
-    c2 = EventConsumer(session_factory, catalog=catalog, triggers=trigger_config, worker_id="c2", batch_size=1)
-
+    c1 = _consumer(session_factory, catalog, trigger_config, "c1", batch_size=1)
+    c2 = _consumer(session_factory, catalog, trigger_config, "c2", batch_size=1)
     results = await asyncio.gather(c1.drain(), c2.drain(), return_exceptions=True)
     for item in results:
         assert not isinstance(item, BaseException), f"并发处理不应抛异常：{item!r}"
 
-    async with session_factory() as session:
-        instances = (await session.execute(select(func.count()).select_from(SopInstance))).scalar_one()
-        terminal = (
-            await session.execute(
-                select(func.count())
-                .select_from(TriggerLog)
-                .where(
-                    TriggerLog.event_id == "evt-ac2-concurrent",
-                    TriggerLog.result.in_([TriggerResult.started, TriggerResult.skipped]),
-                )
-            )
-        ).scalar_one()
-
+    rows, instances, logs = await _counts(session_factory, "evt-ac2-concurrent")
+    assert rows == 1
     assert instances == 1
-    assert terminal == 1
+    assert logs == 1
 
 
 async def test_same_content_different_event_id_starts_two_instances(
-    session_factory, catalog, trigger_config, event_factory, gold_payload
+    deliver, session_factory, catalog, trigger_config, gold_payload
 ):
     """反向用例：payload 完全相同、只有 event_id 不同 → 必须起 2 个实例。"""
 
-    from app.sop.events.consumer import EventConsumer
+    await deliver(event_id="evt-ac2-content-A", payload=gold_payload)
+    await deliver(event_id="evt-ac2-content-B", payload=dict(gold_payload))
 
-    async with session_factory() as session:
-        session.add(event_factory(event_id="evt-ac2-content-A", payload=gold_payload))
-        session.add(event_factory(event_id="evt-ac2-content-B", payload=dict(gold_payload)))
-        await session.commit()
-
-    consumer = EventConsumer(session_factory, catalog=catalog, triggers=trigger_config, worker_id="ac2-rev")
-    await consumer.drain()
+    await _consumer(session_factory, catalog, trigger_config, "ac2-rev").drain()
 
     async with session_factory() as session:
         instances = (await session.execute(select(SopInstance))).scalars().all()
@@ -196,30 +174,21 @@ async def test_same_content_different_event_id_starts_two_instances(
     assert {inst.source_event_id for inst in instances} == {"evt-ac2-content-A", "evt-ac2-content-B"}
 
 
-async def test_duplicate_does_not_write_second_log_row(
-    session_factory, catalog, trigger_config, event_factory, gold_payload
+async def test_terminal_log_is_single_row_and_reason_recorded(
+    deliver, session_factory, catalog, trigger_config, gold_payload
 ):
-    """把重复投递判定的返回值也断言掉：第二次是 duplicate，不是 started。"""
+    """终态日志只 1 行，且 started 带 instance_id、skipped 带 reason（口径断言）。"""
 
-    from app.sop.events.consumer import EventConsumer
-
-    async with session_factory() as session:
-        session.add(event_factory(event_id="evt-ac2-dup-flag", payload=gold_payload))
-        await session.commit()
-    await EventConsumer(session_factory, catalog=catalog, triggers=trigger_config, worker_id="d1").drain()
+    await deliver(event_id="evt-ac2-terminal", payload=gold_payload)
+    await _consumer(session_factory, catalog, trigger_config, "ac2-term").drain()
 
     async with session_factory() as session:
-        event = (
-            await session.execute(
-                select(triggers_module.SopDomainEvent).where(triggers_module.SopDomainEvent.event_id == "evt-ac2-dup-flag")
-            )
-        ).scalars().first()
-        event.status = triggers_module.SopDomainEvent.status.type.enum_class.pending
-        event.attempts = 0
-        await session.commit()
+        row = (
+            await session.execute(select(TriggerLog).where(TriggerLog.event_id == "evt-ac2-terminal"))
+        ).scalar_one()
 
-    stats = await EventConsumer(
-        session_factory, catalog=catalog, triggers=trigger_config, worker_id="d1"
-    ).drain()
-    assert stats.duplicate == 1
-    assert stats.started == 0
+    assert row.result == TriggerResult.started
+    assert row.instance_id is not None
+    assert row.reason == "条件满足"
+    assert row.attempts == 1
+    assert row.matched_condition is not None

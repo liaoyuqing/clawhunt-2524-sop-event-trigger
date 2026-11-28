@@ -31,9 +31,13 @@ def summary_line(log: str) -> str:
     """从 pytest 结尾抓「N passed in Xs」那一行，原样返回。"""
 
     hits = re.findall(r"^=+ .*? in [\d.]+s.*$", log, flags=re.MULTILINE)
-    if not hits:
+    if hits:
+        return hits[-1].strip("= ").strip()
+    # -q 模式（有用例 skip 时 pytest 不打印那条 ==== 横幅）只有裸的一行汇总
+    bare = re.findall(r"^.*?\d+ (?:passed|failed).*? in [\d.]+s.*$", log, flags=re.MULTILINE)
+    if not bare:
         raise SystemExit("日志里找不到 pytest 汇总行")
-    return hits[-1].strip("= ").strip()
+    return bare[-1].strip()
 
 
 def count_passed(log: str) -> int:
@@ -96,14 +100,21 @@ def main() -> int:
             "test 文件：tests/test_idempotent.py",
             "用例数（pytest 汇总行）：" + summary_line(log2),
             "",
-            "[端到端：同一 event_id 写入两行 sop_domain_event，再跑一次消费者]",
-            "  投递行数（sop_domain_event 里同一 event_id 两行）=" + str(ac2["delivered_rows"]),
+            "[端到端：按生产方口径经收件层投递两次（同一 event_id），再跑消费者]",
+            "  收件层第一次 ingested=" + str(ac2["ingest_first"]) + " / 第二次 ingested=" + str(ac2["ingest_second"]),
+            "  sop_domain_event 里该 event_id 的行数=" + str(ac2["inbox_rows"]) + "（重投没落第二行）",
             "  该 event_id 的实例数 before=" + str(ac2["instances_before"]) + " / after=" + str(ac2["instances_after"]),
             "  消费者统计：" + json.dumps(ac2["stats"], ensure_ascii=False),
             "  该 event_id 的终态日志条数：" + str(len(ac2["logs"]))
             + "（" + ", ".join(x["result"] for x in ac2["logs"]) + "）",
-            "  判定：duplicate=" + str(ac2["stats"]["duplicate"]) + "，两条投递只起 1 个实例"
-            + "（第二次被判重复，没有新建实例）",
+            "",
+            "[上线后上游补偿重投：把已处理的事件置回 pending 再消费一次]",
+            "  消费者统计：" + json.dumps(ac2["stats_after_rearm"], ensure_ascii=False),
+            "  该 event_id 的实例数仍为 " + str(ac2["instances_after"]) + "，终态日志仍 "
+            + str(len(ac2["logs"])) + " 条",
+            "",
+            "  判定：两层防线各自成立——收件层唯一约束让重投不落行（第二次 ingested=False），"
+            "  消费层部分唯一索引让事件被置回 pending 时不起第二个实例（duplicate=1）。",
         ],
         "ac2-idempotent.log",
     )
@@ -198,9 +209,33 @@ def main() -> int:
         "ac6-config-source.log",
     )
 
+    # --- 离线自检（不需要数据库）---
+    log7 = read(CHECKS / "ac7-offline.log")
+    nodb = read(CHECKS / "no-db-run.log")
+    dump(
+        "ac7-offline.txt",
+        "离线自检：不连数据库也能验的部分",
+        [
+            "test 文件：tests/test_offline_logic.py",
+            "用例数（pytest 汇总行）：" + summary_line(log7),
+            "",
+            "在完全没有数据库连接串（unset SOP_TEST_DATABASE_URL）的环境下跑的，验的是：",
+            "  · 六运算符语义与空值口径、八个非法运算符被拒；",
+            "  · 事件目录 / 触发配置的加载与校验（文件为默认、环境变量优先、坏 JSON 报错）；",
+            "  · 两条幂等 SQL 用 PostgreSQL 方言编译后的文本（ON CONFLICT (event_id) DO NOTHING、",
+            "    以及带 result in (started, skipped) 的部分索引条件）；",
+            "  · 迁移脚本里两层唯一约束的 DDL、求值器源码无解释器调用。",
+            "",
+            "同一环境下整套用例的表现（依赖真库的会 skip 并给出原因，不会静默通过）：",
+            "  " + summary_line(nodb),
+        ],
+        "ac7-offline.log",
+    )
+
     # --- 汇总 ---
     logf = read(CHECKS / "full-suite.log")
     print("全量用例数（pytest 汇总行）：" + summary_line(logf))
+    print("无数据库时：离线 " + summary_line(log7) + "；整套 " + summary_line(nodb))
     for log_name in (
         "ac1-conditions.log",
         "ac2-idempotent.log",
@@ -208,6 +243,7 @@ def main() -> int:
         "ac4-operators.log",
         "ac5-consumer-api.log",
         "ac6-config-source.log",
+        "ac7-offline.log",
     ):
         log = read(CHECKS / log_name)
         print("  " + log_name + "：" + str(count_passed(log)) + " passed，" + str(len(case_names(log))) + " 条用例名")

@@ -5,7 +5,8 @@ Revises:
 Create Date: 2026-11-27
 
 说明：本迁移只建本工单引入的四张表与枚举类型；事件收件表 sop_domain_event 在真实
-环境里由 outbox 生产方写入，本服务只读它并推进状态。
+环境里由 outbox 生产方经收件层写入（写入语句见 app/sop/events/ingest.py），本服务
+在 event_id 上建唯一索引，让重投在写入那一刻就被吞掉，并靠它推进状态。
 """
 
 from __future__ import annotations
@@ -49,7 +50,8 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
         sa.Column("deleted_at", sa.DateTime(timezone=True)),
     )
-    op.create_index("ix_sop_domain_event_event_id", "sop_domain_event", ["event_id"])
+    # 收件层唯一：生产方重投同一 event_id 不落第二行（on conflict do nothing 的判定依据）
+    op.create_index("uq_sop_domain_event_event_id", "sop_domain_event", ["event_id"], unique=True)
     op.create_index("ix_sop_domain_event_event_name", "sop_domain_event", ["event_name"])
     op.create_index("ix_sop_domain_event_status", "sop_domain_event", ["status"])
     op.create_index("ix_sop_domain_event_org_id", "sop_domain_event", ["org_id"])

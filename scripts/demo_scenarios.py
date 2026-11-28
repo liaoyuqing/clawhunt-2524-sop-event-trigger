@@ -123,22 +123,51 @@ async def main() -> int:
             }
 
         # --- AC2：同一 event id 两次只起一个实例 ---
+        # 走真实的收件层（ingest_event），而不是往表里硬塞两行：重投在写入那一刻就被
+        # 唯一约束吞掉，这才是生产链路上真正发生的事。
+        from app.sop.events.ingest import ingest_event
+
+        payload = {"membership": {"company_id": "c-0003", "level": "platinum", "first_time": True}}
         async with factory() as s:
             async with s.begin():
-                payload = {"membership": {"company_id": "c-0003", "level": "platinum", "first_time": True}}
-                s.add(emit("demo-ac2-dup", "membership.activated", payload))
-                s.add(emit("demo-ac2-dup", "membership.activated", dict(payload)))
+                first = await ingest_event(
+                    s, event_id="demo-ac2-dup", event_name="membership.activated",
+                    payload=payload, org_id=ORG, site_id=SITE,
+                )
+        async with factory() as s:
+            async with s.begin():
+                second = await ingest_event(
+                    s, event_id="demo-ac2-dup", event_name="membership.activated",
+                    payload=payload, org_id=ORG, site_id=SITE,
+                )
         # 只数「属于这个 event_id」的实例：前面 AC1 已经起过一个实例，
         # 用全表计数会把别的事件算进来，看起来像「投两次起了两个实例」。
         count_sql = text("select count(*) from sop_instance where source_event_id = 'demo-ac2-dup'")
+        inbox_sql = text("select count(*) from sop_domain_event where event_id = 'demo-ac2-dup'")
         async with factory() as s:
             before = (await s.execute(count_sql)).scalar_one()
+            inbox_rows = (await s.execute(inbox_sql)).scalar_one()
         stats2 = await EventConsumer(factory, catalog=catalog, triggers=triggers, worker_id="demo").drain()
         async with factory() as s:
             after = (await s.execute(count_sql)).scalar_one()
+
+        # 再模拟一次上游补偿重投：把已处理的事件置回 pending 再消费，判 duplicate、不起实例。
+        async with factory() as s:
+            async with s.begin():
+                await s.execute(
+                    text(
+                        "update sop_domain_event set status = 'pending', attempts = 0 "
+                        "where event_id = 'demo-ac2-dup'"
+                    )
+                )
+        stats2b = await EventConsumer(factory, catalog=catalog, triggers=triggers, worker_id="demo").drain()
+        async with factory() as s:
             report["ac2"] = {
+                "ingest_first": first.ingested,
+                "ingest_second": second.ingested,
+                "inbox_rows": inbox_rows,
                 "stats": stats2.as_dict(),
-                "delivered_rows": 2,
+                "stats_after_rearm": stats2b.as_dict(),
                 "instances_before": before,
                 "instances_after": after,
                 "logs": await dump_logs(s, "demo-ac2-dup"),

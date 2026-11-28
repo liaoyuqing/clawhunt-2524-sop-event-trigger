@@ -1,6 +1,6 @@
 AC4 条件求值器拒绝不支持的运算符
 test 文件：tests/test_operator_reject.py
-用例数（pytest 汇总行）：25 passed in 13.24s
+用例数（pytest 汇总行）：25 passed in 7.69s
 
 [端到端：8 个非法运算符逐一求值]
   被拒绝个数=8/8
@@ -45,5 +45,5 @@ tests/test_operator_reject.py::test_bad_operator_in_trigger_marks_failed_and_que
 tests/test_operator_reject.py::test_bad_operator_does_not_stop_following_events PASSED [ 96%]
 tests/test_operator_reject.py::test_no_eval_or_exec_in_source PASSED     [100%]
 
-============================= 25 passed in 13.24s =============================
+============================= 25 passed in 7.69s ==============================
 

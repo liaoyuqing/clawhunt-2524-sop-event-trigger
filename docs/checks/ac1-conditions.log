@@ -13,4 +13,4 @@ tests/test_conditions.py::test_gte_boundary_includes_equal[100001-started] PASSE
 tests/test_conditions.py::test_multi_condition_all_must_match PASSED     [ 83%]
 tests/test_conditions.py::test_empty_condition_set_matches PASSED        [100%]
 
-============================== 6 passed in 8.70s ==============================
+============================= 6 passed in 10.03s ==============================

@@ -1,6 +1,6 @@
 配置来源：环境变量优先，其次读文件
 test 文件：tests/test_config_source.py
-用例数（pytest 汇总行）：3 passed in 3.25s
+用例数（pytest 汇总行）：3 passed in 0.04s
 
 不设环境变量 → 读 config/events.yaml、config/triggers.yaml，8 条事件 / 8 条触发配置
 设 SOP_EVENT_CATALOG_JSON / SOP_TRIGGER_CONFIG_JSON → 用环境变量内容，文件不读
@@ -19,5 +19,5 @@ tests/test_config_source.py::test_file_source_is_default PASSED          [ 33%]
 tests/test_config_source.py::test_env_source_wins_over_file PASSED       [ 66%]
 tests/test_config_source.py::test_bad_env_payload_is_rejected PASSED     [100%]
 
-============================== 3 passed in 3.25s ==============================
+============================== 3 passed in 0.04s ==============================
 

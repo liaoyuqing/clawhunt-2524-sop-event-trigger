@@ -10,4 +10,4 @@ tests/test_config_source.py::test_file_source_is_default PASSED          [ 33%]
 tests/test_config_source.py::test_env_source_wins_over_file PASSED       [ 66%]
 tests/test_config_source.py::test_bad_env_payload_is_rejected PASSED     [100%]
 
-============================== 3 passed in 3.25s ==============================
+============================== 3 passed in 0.04s ==============================

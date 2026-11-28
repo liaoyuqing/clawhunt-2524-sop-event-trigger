@@ -70,8 +70,20 @@ python -m pytest -q
 ```
 
 测试会在该库里建一个 `sop_test_<随机>` 的临时 schema，每个用例前清空四张业务表，
-会话结束 DROP schema，**不碰库里任何既有对象**。不设这个变量时整个测试模块会被跳过并
-给出原因（不会静默通过）。真实输出见 `docs/checks/`。
+会话结束 DROP schema，**不碰库里任何既有对象**。真实输出见 `docs/checks/`。
+
+**没有数据库也能先跑一部分**：不设 `SOP_TEST_DATABASE_URL` 时，依赖真库的用例会整体
+skip 并给出原因（不会静默通过），而 `tests/test_offline_logic.py` 照常运行 —— 它把不
+依赖数据库的部分单独验了一遍：六个运算符语义与空值口径、八个非法运算符、配置加载（含
+环境变量下发与坏 JSON 报错）、两条幂等 SQL 用 PostgreSQL 方言编译后的文本（`ON CONFLICT
+(event_id) DO NOTHING` 与带 `result in (started, skipped)` 的部分索引条件）、迁移脚本里
+两层唯一约束的 DDL、以及求值器源码无解释器调用。
+
+```bash
+# 不设数据库连接串，只看离线自检（约 0.1 秒）
+python -m pytest tests/test_offline_logic.py -q
+# 预期：28 passed
+```
 
 清表用 `DELETE` 而不是 `TRUNCATE`：TRUNCATE 要 ACCESS EXCLUSIVE 锁，会被同库里
 任何读过这几张表且事务未结束的会话挡住；DELETE 只取 ROW EXCLUSIVE，与并发读者不冲突。
@@ -83,6 +95,7 @@ python -m pytest -q
 ```
 app/sop/events/evaluator.py      六运算符条件求值器（白名单分派，无解释器调用）
 app/sop/events/catalog.py        事件目录 / 触发配置加载与校验（YAML）
+app/sop/events/ingest.py         收件层（inbox）幂等落库：重投不落第二行
 app/sop/events/triggers.py       trigger_config 匹配 → 幂等写日志 → 启动实例
 app/sop/events/consumer.py       outbox 消费者（SKIP LOCKED 领取、重试、死信）
 app/sop/events/instance_stub.py  SOP 实例启动接口桩（对接点，见第 5 节）
@@ -196,9 +209,21 @@ triggers:
 | 云环境 / CI | 无 | S2-INFRA | 测试只需一个 PG 连接串，可直接进 CI job |
 | 认证鉴权 | 未实现（内网只读接口） | 平台网关 | 接口为纯 GET 只读；上线前在网关加统一鉴权，或在 `app/api/sop.py` 前挂中间件 |
 
-### 5.2 幂等口径
+### 5.2 幂等口径（两层防线）
 
-`sop_trigger_log` 上有一条**部分唯一索引**：
+重投可能发生在两个位置，各由一层唯一约束挡住，判定都在库层：
+
+| 位置 | 约束 | 效果 |
+| --- | --- | --- |
+| 收件层 `sop_domain_event.event_id` | 唯一索引 `uq_sop_domain_event_event_id` | 生产方重投、上游补发在**写入那一刻**被 `on conflict do nothing` 吞掉，队列里不长重复行 |
+| 消费层 `sop_trigger_log` | 部分唯一索引（条件 `result in ('started','skipped')`） | 已经处理过的事件被重新置回 pending 时，**不会起第二个实例** |
+
+收件层的写入统一走 `app/sop/events/ingest.py` 的 `ingest_event()`（`scripts/emit_event.py`
+与测试都走它）：重复投递返回 `ingested=False`，不报错也不产生第二行。两层缺一不可——
+只做消费层，重投会让队列堆积无意义的重复消费；只做收件层，事件被人工置回 pending 时会
+起第二个实例。
+
+`sop_trigger_log` 上那条**部分唯一索引**：
 
 ```sql
 create unique index uq_sop_trigger_log_event_id_ok
@@ -267,12 +292,13 @@ do nothing returning id`：**返回 0 行即判定重复**，既不重复写日�
 | 文件 | 覆盖 | 用例数 |
 | --- | --- | --- |
 | `tests/test_conditions.py` | AC1：条件满足启动 / 不满足 skipped / gte 边界 / 多条件 AND | 6 |
-| `tests/test_idempotent.py` | AC2：同 id 两次、顺序重投、并发重投、内容同 id 不同 | 5 |
+| `tests/test_idempotent.py` | AC2：收件层去重、同 id 两次单实例、置回 pending 不起第二个、并发、内容同 id 不同 | 6 |
 | `tests/test_deadletter.py` | AC3：3 次失败进死信、死信不再领取、第三次成功不进死信 | 3 |
 | `tests/test_operator_reject.py` | AC4：六运算符语义、8 个非法运算符、坏配置不影响队列、源码无解释器调用 | 25 |
 | `tests/test_consumer_concurrency.py` | AC5：3 消费者各处理一次、查询接口过滤与分页 | 3 |
 | `tests/test_config_source.py` | 配置来源：文件为默认、环境变量优先、坏 JSON 明确报错 | 3 |
-| 合计 | | **45**（参数化展开后） |
+| `tests/test_offline_logic.py` | **不需要数据库**：运算符语义与空值口径、非法运算符、配置加载、两条幂等 SQL 的编译文本、迁移里的唯一约束 DDL、源码无解释器调用 | 28 |
+| 合计 | | **74**（参数化展开后；不设数据库连接串时 28 个离线用例仍会跑） |
 
 原始输出与每条 AC 的取证见 `docs/checks/`；按 AC 汇总的可读报告由 `scripts/build_reports.py`
 从这些日志现算生成（`reports/ac1-conditions.txt` … `reports/ac5-consumer.txt`），
@@ -286,9 +312,10 @@ python scripts/demo_scenarios.py
 ```
 
 一次跑完四条 AC 的场景，输出 JSON（原始输出见 `docs/checks/demo-scenarios.json`）：
-AC1 一条 started 带 instance_id、一条 skipped 带 reason；AC2 同一 event_id 投两行、
-实例数不变且 duplicate=1；AC3 缺字段事件 3 条 failed + 1 条 deadletter、事件状态 deadletter、
-同批合法事件仍 started；AC4 八个非法运算符全部被拒。
+AC1 一条 started 带 instance_id、一条 skipped 带 reason；AC2 同一 event_id 经收件层
+投两次（第二次 ingested=False，表里只有 1 行）、实例数 0→1，再把事件置回 pending 重跑判
+duplicate=1；AC3 缺字段事件 3 条 failed + 1 条 deadletter、事件状态 deadletter、同批合法
+事件仍 started；AC4 八个非法运算符全部被拒。
 
 ```bash
 # 只校验配置，不连库

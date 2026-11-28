@@ -27,7 +27,7 @@ if sys.platform == "win32":
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 
-from app.models.domain_event import EventStatus, SopDomainEvent  # noqa: E402
+from app.sop.events.ingest import ingest_event  # noqa: E402
 
 
 async def _emit(args: argparse.Namespace) -> int:
@@ -44,28 +44,29 @@ async def _emit(args: argparse.Namespace) -> int:
     try:
         async with factory() as session:
             async with session.begin():
-                row = SopDomainEvent(
+                # 统一走收件层：重复投递在这里就被唯一约束吞掉，返回 ingested=False，
+                # 既不报错也不产生第二行（与真实 outbox 生产方同一入口）。
+                result = await ingest_event(
+                    session,
                     event_id=args.event_id,
                     event_name=args.event,
                     payload=payload,
-                    status=EventStatus.pending,
-                    occurred_at=datetime.now(timezone.utc),
                     org_id=org_id,
                     site_id=site_id,
                 )
-                session.add(row)
-                await session.flush()
-                print(
-                    json.dumps(
-                        {
-                            "id": str(row.id),
-                            "event_id": row.event_id,
-                            "event_name": row.event_name,
-                            "org_id": str(org_id),
-                        },
-                        ensure_ascii=False,
-                    )
-                )
+        print(
+            json.dumps(
+                {
+                    "id": str(result.row_id) if result.row_id else None,
+                    "event_id": args.event_id,
+                    "event_name": args.event,
+                    "org_id": str(org_id),
+                    "ingested": result.ingested,
+                    "note": None if result.ingested else "该 event_id 之前已收过，未重复落库",
+                },
+                ensure_ascii=False,
+            )
+        )
     finally:
         await engine.dispose()
     return 0
