@@ -1,0 +1,20 @@
+[project]
+name = "sop-event-trigger"
+version = "1.0.0"
+description = "SOP 事件触发：领域事件订阅、受限条件求值、幂等启动、重试与死信"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+asyncio_mode = "auto"
+# 整个测试会话共用一个事件循环：连接池里的 psycopg 连接是绑循环的，
+# 每个用例换一个循环会把连接留在上一个已关闭的循环里，
+# 服务端看到的就是一条 idle in transaction 的僵尸会话，最后 DROP SCHEMA 会被它锁住。
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

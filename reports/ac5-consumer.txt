@@ -1,0 +1,22 @@
+AC5（补充）消费者并发领取与查询接口
+test 文件：tests/test_consumer_concurrency.py
+用例数（pytest 汇总行）：3 passed in 10.37s
+
+20 条事件 / 3 个消费者：按 event_id 分组计数全部为 1（见下方 PASSED 用例）
+查询接口：result 过滤、可重复 result、分页、时间范围闭区间、非法 result 422、按 id 404
+
+===== 原始输出（ac5-consumer-api.log）=====
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
+rootdir: E:\AI接单\Clawhunt-2\delivery\work\2524\repo
+configfile: pyproject.toml
+plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collecting ... collected 3 items
+
+tests/test_consumer_concurrency.py::test_three_consumers_process_each_event_exactly_once PASSED [ 33%]
+tests/test_consumer_concurrency.py::test_trigger_logs_api_filters_and_pagination PASSED [ 66%]
+tests/test_consumer_concurrency.py::test_time_range_filter_is_inclusive PASSED [100%]
+
+============================= 3 passed in 10.37s ==============================
+

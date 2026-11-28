@@ -1,0 +1,193 @@
+{
+  "schema": "sop_demo_ce746bd97b",
+  "ac1": {
+    "stats": {
+      "claimed": 2,
+      "started": 1,
+      "skipped": 1,
+      "failed": 0,
+      "duplicate": 0,
+      "deadlettered": 0,
+      "errors": []
+    },
+    "counts": {
+      "sop_trigger_log": 2,
+      "sop_instance": 1,
+      "sop_dead_letter": 0,
+      "sop_domain_event": 2
+    },
+    "gold_log": [
+      {
+        "event_id": "demo-ac1-gold",
+        "trigger_id": "trg-membership-activation-onboarding",
+        "result": "started",
+        "reason": "条件满足",
+        "error_reason": null,
+        "attempts": 1,
+        "instance_id": "15f1a7cf-e006-496a-ac07-06b9c5b14486",
+        "object_ref": "c-0001"
+      }
+    ],
+    "bronze_log": [
+      {
+        "event_id": "demo-ac1-bronze",
+        "trigger_id": "trg-membership-activation-onboarding",
+        "result": "skipped",
+        "reason": "条件不满足",
+        "error_reason": null,
+        "attempts": 1,
+        "instance_id": null,
+        "object_ref": null
+      }
+    ]
+  },
+  "ac2": {
+    "stats": {
+      "claimed": 2,
+      "started": 1,
+      "skipped": 0,
+      "failed": 0,
+      "duplicate": 1,
+      "deadlettered": 0,
+      "errors": []
+    },
+    "delivered_rows": 2,
+    "instances_before": 0,
+    "instances_after": 1,
+    "logs": [
+      {
+        "event_id": "demo-ac2-dup",
+        "trigger_id": "trg-membership-activation-onboarding",
+        "result": "started",
+        "reason": "条件满足",
+        "error_reason": null,
+        "attempts": 1,
+        "instance_id": "889a6439-e585-4d54-8be8-1c81db252e8a",
+        "object_ref": "c-0003"
+      }
+    ]
+  },
+  "ac3": {
+    "stats": {
+      "claimed": 4,
+      "started": 1,
+      "skipped": 0,
+      "failed": 3,
+      "duplicate": 0,
+      "deadlettered": 1,
+      "errors": []
+    },
+    "bad_logs": [
+      {
+        "event_id": "demo-ac3-bad",
+        "trigger_id": null,
+        "result": "failed",
+        "reason": "处理失败",
+        "error_reason": "事件格式错误：缺少必填字段 ['membership.level']",
+        "attempts": 1,
+        "instance_id": null,
+        "object_ref": null
+      },
+      {
+        "event_id": "demo-ac3-bad",
+        "trigger_id": null,
+        "result": "failed",
+        "reason": "处理失败",
+        "error_reason": "事件格式错误：缺少必填字段 ['membership.level']",
+        "attempts": 2,
+        "instance_id": null,
+        "object_ref": null
+      },
+      {
+        "event_id": "demo-ac3-bad",
+        "trigger_id": null,
+        "result": "failed",
+        "reason": "处理失败",
+        "error_reason": "事件格式错误：缺少必填字段 ['membership.level']",
+        "attempts": 3,
+        "instance_id": null,
+        "object_ref": null
+      },
+      {
+        "event_id": "demo-ac3-bad",
+        "trigger_id": null,
+        "result": "deadletter",
+        "reason": "重试耗尽，进入死信",
+        "error_reason": "事件格式错误：缺少必填字段 ['membership.level']",
+        "attempts": 3,
+        "instance_id": null,
+        "object_ref": null
+      }
+    ],
+    "good_logs": [
+      {
+        "event_id": "demo-ac3-good",
+        "trigger_id": "trg-membership-activation-onboarding",
+        "result": "started",
+        "reason": "条件满足",
+        "error_reason": null,
+        "attempts": 1,
+        "instance_id": "2b4b7ad4-d0f5-4544-b4df-aef6c6be08d7",
+        "object_ref": "c-0005"
+      }
+    ],
+    "dead_letters": [
+      {
+        "event_id": "demo-ac3-bad",
+        "attempts": 3,
+        "error_reason": "事件格式错误：缺少必填字段 ['membership.level']"
+      }
+    ],
+    "event_status": "deadletter"
+  },
+  "ac4": {
+    "rejections": [
+      {
+        "op": "regex",
+        "rejected": true,
+        "error": "不支持的运算符 'regex'；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      },
+      {
+        "op": "and",
+        "rejected": true,
+        "error": "不支持的运算符 'and'；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      },
+      {
+        "op": "or",
+        "rejected": true,
+        "error": "不支持的运算符 'or'；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      },
+      {
+        "op": "not",
+        "rejected": true,
+        "error": "不支持的运算符 'not'；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      },
+      {
+        "op": "contains",
+        "rejected": true,
+        "error": "不支持的运算符 'contains'；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      },
+      {
+        "op": "",
+        "rejected": true,
+        "error": "不支持的运算符 ''；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      },
+      {
+        "op": "SQL",
+        "rejected": true,
+        "error": "不支持的运算符 'SQL'；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      },
+      {
+        "op": "eval",
+        "rejected": true,
+        "error": "不支持的运算符 'eval'；仅支持 ['eq', 'exists', 'gte', 'in', 'lte', 'ne']"
+      }
+    ]
+  },
+  "total": {
+    "sop_trigger_log": 8,
+    "sop_instance": 3,
+    "sop_dead_letter": 1,
+    "sop_domain_event": 6
+  }
+}

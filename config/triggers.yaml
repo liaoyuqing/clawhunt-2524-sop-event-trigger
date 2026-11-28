@@ -1,0 +1,109 @@
+# 触发配置（trigger_config）
+#
+# id           触发器唯一标识，写进 sop_trigger_log.trigger_id 便于追溯
+# event        必须出现在 config/events.yaml 里，否则启动即报错
+# template_code 启动实例时使用的 SOP 模板编号（真实引擎按它取模板版本）
+# object_path  从事件 payload 取主体对象 id 的点分路径，落 sop_trigger_log.object_ref
+# object_type  主体对象类型
+# conditions   条件数组，AND 语义；运算符只允许 eq / ne / in / gte / lte / exists
+#
+# 条件写法：{field: <payload 里的点分路径>, op: <六运算符之一>, value: <字面量>}
+# exists 的 value 是布尔：true 表示「有非空值」，false 表示「缺失或为 null」。
+version: 1
+triggers:
+  - id: trg-membership-activation-onboarding
+    event: membership.activated
+    template_code: TPL-MEMBER-ONBOARD
+    object_path: membership.company_id
+    object_type: company
+    enabled: true
+    conditions:
+      - field: membership.level
+        op: in
+        value: [gold, platinum]
+      - field: membership.first_time
+        op: eq
+        value: true
+
+  - id: trg-event-publish-reminder
+    event: event.created
+    template_code: TPL-EVENT-PREP
+    object_path: event.id
+    object_type: event
+    enabled: true
+    conditions:
+      - field: event.seats
+        op: gte
+        value: 30
+
+  - id: trg-event-cancel-notice
+    event: event.cancelled
+    template_code: TPL-EVENT-CANCEL
+    object_path: event.id
+    object_type: event
+    enabled: true
+    conditions:
+      - field: event.id
+        op: exists
+        value: true
+
+  - id: trg-connect-request-assign
+    event: connect_request.created
+    template_code: TPL-CONNECT-ASSIGN
+    object_path: connect_request.id
+    object_type: connect_request
+    enabled: true
+    conditions:
+      - field: connect_request.priority
+        op: ne
+        value: low
+
+  - id: trg-opportunity-followup
+    event: opportunity.created
+    template_code: TPL-OPP-FOLLOWUP
+    object_path: opportunity.id
+    object_type: opportunity
+    enabled: true
+    conditions:
+      - field: opportunity.amount_cents
+        op: gte
+        value: 100000
+      - field: opportunity.stage
+        op: in
+        value: [proposal, negotiation]
+
+  - id: trg-visit-welcome
+    event: visit.scheduled
+    template_code: TPL-VISIT-WELCOME
+    object_path: visit.id
+    object_type: visit
+    enabled: true
+    conditions:
+      - field: visit.visitor_level
+        op: in
+        value: [gold, platinum, diamond]
+      - field: visit.priority_rank
+        op: lte
+        value: 2
+
+  - id: trg-faq-handoff-escalate
+    event: faq.handoff_requested
+    template_code: TPL-FAQ-HANDOFF
+    object_path: conversation.id
+    object_type: conversation
+    enabled: true
+    conditions:
+      - field: conversation.wait_seconds
+        op: gte
+        value: 60
+
+  - id: trg-staff-offboarding-revoke
+    event: staff.offboarding_started
+    template_code: TPL-STAFF-REVOKE
+    object_path: staff.id
+    object_type: staff
+    enabled: true
+    conditions:
+      - field: staff.roles
+        op: exists
+        value: true

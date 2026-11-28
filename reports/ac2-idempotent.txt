@@ -1,0 +1,28 @@
+AC2 同一事件 id 投递两次只创建一个实例
+test 文件：tests/test_idempotent.py
+用例数（pytest 汇总行）：5 passed in 10.23s
+
+[端到端：同一 event_id 写入两行 sop_domain_event，再跑一次消费者]
+  投递行数（sop_domain_event 里同一 event_id 两行）=2
+  该 event_id 的实例数 before=0 / after=1
+  消费者统计：{"claimed": 2, "started": 1, "skipped": 0, "failed": 0, "duplicate": 1, "deadlettered": 0, "errors": []}
+  该 event_id 的终态日志条数：1（started）
+  判定：duplicate=1，两条投递只起 1 个实例（第二次被判重复，没有新建实例）
+
+===== 原始输出（ac2-idempotent.log）=====
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
+rootdir: E:\AI接单\Clawhunt-2\delivery\work\2524\repo
+configfile: pyproject.toml
+plugins: asyncio-1.5.0, cov-7.1.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collecting ... collected 5 items
+
+tests/test_idempotent.py::test_same_event_id_twice_creates_one_instance PASSED [ 20%]
+tests/test_idempotent.py::test_sequential_redelivery_after_commit PASSED [ 40%]
+tests/test_idempotent.py::test_concurrent_redelivery_still_single_instance PASSED [ 60%]
+tests/test_idempotent.py::test_same_content_different_event_id_starts_two_instances PASSED [ 80%]
+tests/test_idempotent.py::test_duplicate_does_not_write_second_log_row PASSED [100%]
+
+============================= 5 passed in 10.23s ==============================
+

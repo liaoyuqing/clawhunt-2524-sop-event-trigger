@@ -1,0 +1,43 @@
+# 事件目录（改这里即可增减事件，无需改代码）
+#
+# name            事件名，与生产方 outbox 里的 event_name 完全一致
+# object_type     事件主体对象类型（company / event / opportunity / staff ...）
+# required_fields 事件格式自检用的必填字段（点分路径）；缺失即判格式错误 -> failed
+# description     说明
+#
+# 备注：required_fields 只列「这条事件要触发 SOP 就一定会有」的字段，
+# 条件里用到的其他字段允许缺省（缺失按 evaluator 的空值口径处理为不匹配）。
+version: 1
+events:
+  - name: membership.activated
+    object_type: company
+    required_fields: [membership.company_id, membership.level]
+    description: 会员等级生效（新入会或升级）
+  - name: event.created
+    object_type: event
+    required_fields: [event.id, event.organizer.company_id]
+    description: 会员空间活动创建
+  - name: event.cancelled
+    object_type: event
+    required_fields: [event.id]
+    description: 活动取消
+  - name: connect_request.created
+    object_type: connect_request
+    required_fields: [connect_request.id, connect_request.requester.company_id]
+    description: 资源对接请求创建
+  - name: opportunity.created
+    object_type: opportunity
+    required_fields: [opportunity.id, opportunity.owner.company_id]
+    description: 商机创建
+  - name: visit.scheduled
+    object_type: visit
+    required_fields: [visit.id, visit.visitor.company_id]
+    description: 到访预约
+  - name: faq.handoff_requested
+    object_type: conversation
+    required_fields: [conversation.id]
+    description: 知识库问答转人工
+  - name: staff.offboarding_started
+    object_type: staff
+    required_fields: [staff.id, staff.staff_org_id]
+    description: 员工离职流程启动
