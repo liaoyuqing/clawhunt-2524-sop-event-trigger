@@ -4,7 +4,7 @@
 受限条件判断是否启动 SOP 实例，启动 / 跳过 / 失败 / 死信全部落 `sop_trigger_log`，
 并提供 `GET /api/sop/trigger-logs` 供运维排查。
 
-技术栈：Python 3.11+ / FastAPI / SQLAlchemy 2（异步）/ Alembic / PostgreSQL 16 / PyYAML / pytest。
+技术栈：Python 3.11+ / FastAPI / SQLAlchemy 2（异步）/ Alembic / PostgreSQL（14+，本项目在 15 上验证；平台目标版本 16 未复验）/ pytest。运行期不依赖 PyYAML —— 配置只从环境变量读，YAML 仅用于仓库里的参考样例。
 
 ---
 
@@ -74,8 +74,8 @@ python -m pytest -q
 
 **没有数据库也能先跑一部分**：不设 `SOP_TEST_DATABASE_URL` 时，依赖真库的用例会整体
 skip 并给出原因（不会静默通过），而 `tests/test_offline_logic.py` 照常运行 —— 它把不
-依赖数据库的部分单独验了一遍：六个运算符语义与空值口径、八个非法运算符、配置加载（含
-环境变量下发与坏 JSON 报错）、两条幂等 SQL 用 PostgreSQL 方言编译后的文本（`ON CONFLICT
+依赖数据库的部分单独验了一遍：六个运算符语义与空值口径、八个非法运算符、配置加载（只读
+环境变量、缺失即报错、坏 JSON 与顶层非对象报错）、两条幂等 SQL 用 PostgreSQL 方言编译后的文本（`ON CONFLICT
 (event_id) DO NOTHING` 与带 `result in (started, skipped)` 的部分索引条件）、迁移脚本里
 两层唯一约束的 DDL、以及求值器源码无解释器调用。
 
